@@ -23,6 +23,36 @@ An academic productivity ecosystem web application that students upload their sy
 make up
 ```
 
+### Backend Configuration
+
+Backend configuration is loaded and validated using
+Pydantic Settings during application startup.
+
+For local Docker development, configure the following
+backend variables in `.env`:
+
+```env
+APP_ENV=development
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_JWT_ISSUER=http://127.0.0.1:54321/auth/v1
+SUPABASE_JWT_AUDIENCE=authenticated
+SUPABASE_JWKS_URL=http://host.docker.internal:54321/auth/v1/.well-known/jwks.json
+CORS_ALLOWED_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]
+```
+
+The Docker-specific JWKS address allows the API container
+to reach the local Supabase service.
+
+Invalid or missing required settings prevent the API
+from starting. Staging and production configurations
+require HTTPS and trusted Supabase endpoints.
+
+API application errors use RFC 9457 problem responses.
+HTTP application responses include an `X-Request-ID`
+header for request correlation.
+
+Never commit `.env` or private signing keys.
+
 ### Local Services
 
 - Frontend: http://localhost:5173

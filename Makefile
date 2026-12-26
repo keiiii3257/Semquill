@@ -1,5 +1,5 @@
 .PHONY: help up down restart status logs test lint \
-	lint-backend lint-web format typecheck architecture build-web check
+	lint-backend lint-web format typecheck architecture build-web check openapi generate-api test-web test-e2e
 
 help:
 	@echo "Semquill development commands"
@@ -57,7 +57,7 @@ architecture:
 build-web:
 	docker compose exec -T web npm run build
 
-check: lint typecheck architecture test build-web
+check: lint typecheck architecture test test-web build-web
 
 openapi:
 	docker compose exec -T api python -m semquill.api.export_openapi > docs/openapi.json.tmp
@@ -65,3 +65,9 @@ openapi:
 
 generate-api: openapi
 	docker compose exec -T web npm run generate:api
+
+test-web:
+	docker compose exec -T web npm test
+
+test-e2e:
+	cd e2e && npm test

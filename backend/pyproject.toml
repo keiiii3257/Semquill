@@ -1,0 +1,125 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "semquill"
+version = "0.1.0.dev0"
+description = "An intelligent academic planning platform"
+readme = {text = "Semquill backend API", content-type = "text/markdown"}
+requires-python = ">=3.12,<3.13"
+
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30,<1.0",
+    "pydantic>=2.0,<3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<10.0",
+    "pytest-cov>=6.0,<8.0",
+    "httpx>=0.27,<1.0",
+    "anyio>=4.0,<5.0",
+    "ruff>=0.11,<1.0",
+    "mypy>=1.15,<3.0",
+    "import-linter>=2.0,<3.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --strict-markers"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+select = [
+    "E4",
+    "E7",
+    "E9",
+    "F",
+    "I",
+    "UP",
+    "B",
+]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+
+[tool.importlinter]
+root_package = "semquill"
+
+[[tool.importlinter.contracts]]
+name = "Domain must remain independent"
+type = "forbidden"
+source_modules = ["semquill.domain"]
+forbidden_modules = [
+    "semquill.api",
+    "semquill.application",
+    "semquill.db",
+    "semquill.integrations",
+    "semquill.worker",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application cannot depend on delivery or integration layers"
+type = "forbidden"
+source_modules = ["semquill.application"]
+forbidden_modules = [
+    "semquill.api",
+    "semquill.integrations",
+    "semquill.worker",
+]
+
+[[tool.importlinter.contracts]]
+name = "Database cannot depend on higher layers"
+type = "forbidden"
+source_modules = ["semquill.db"]
+forbidden_modules = [
+    "semquill.api",
+    "semquill.application",
+    "semquill.integrations",
+    "semquill.worker",
+]
+
+[[tool.importlinter.contracts]]
+name = "Integrations cannot depend on higher layers"
+type = "forbidden"
+source_modules = ["semquill.integrations"]
+forbidden_modules = [
+    "semquill.api",
+    "semquill.application",
+    "semquill.db",
+    "semquill.worker",
+]
+
+[[tool.importlinter.contracts]]
+name = "API must access business operations through application"
+type = "forbidden"
+source_modules = ["semquill.api"]
+forbidden_modules = [
+    "semquill.domain",
+    "semquill.db",
+    "semquill.integrations",
+    "semquill.worker",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Worker must access business operations through application"
+type = "forbidden"
+source_modules = ["semquill.worker"]
+forbidden_modules = [
+    "semquill.api",
+    "semquill.domain",
+    "semquill.db",
+    "semquill.integrations",
+]
+allow_indirect_imports = true

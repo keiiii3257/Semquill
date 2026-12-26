@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality and integration checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Start development containers
+        run: |
+          docker compose up --build -d --wait --wait-timeout 120
+
+      - name: Wait for application endpoints
+        run: |
+          curl --fail --silent --show-error \
+            --retry 20 --retry-connrefused \
+            --retry-delay 2 --max-time 5 \
+            http://127.0.0.1:8000/health/live
+
+          curl --fail --silent --show-error \
+            --retry 20 --retry-connrefused \
+            --retry-delay 2 --max-time 5 \
+            http://127.0.0.1:5173/
+
+      - name: Regenerate OpenAPI and TypeScript client
+        run: make generate-api
+
+      - name: Check generated API artifacts
+        run: |
+          git diff --exit-code -- \
+            docs/openapi.json web/src/api-client
+
+          if [ -n "$(git status --porcelain --untracked-files=all -- docs/openapi.json web/src/api-client)" ]; then
+            echo "Generated API artifacts are out of date."
+            git status --short -- docs/openapi.json web/src/api-client
+            exit 1
+          fi
+
+      - name: Check OpenAPI backward compatibility
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "No previous commit available for comparison."
+            exit 0
+          fi
+
+          git cat-file -e "${BASE_SHA}^{commit}"
+
+          if ! git cat-file -e "${BASE_SHA}:docs/openapi.json" 2>/dev/null; then
+            echo "No previous OpenAPI contract. Establishing baseline."
+            exit 0
+          fi
+
+          git show "${BASE_SHA}:docs/openapi.json" \
+            > "$RUNNER_TEMP/base-openapi.json"
+
+          docker run --rm \
+            -v "$RUNNER_TEMP/base-openapi.json:/specs/base.json:ro" \
+            -v "$GITHUB_WORKSPACE/docs:/revision:ro" \
+            tufin/oasdiff:v1.46.0 \
+            breaking /specs/base.json /revision/openapi.json \
+            --fail-on ERR
+
+      - name: Run backend and frontend quality checks
+        run: make check
+
+      - name: Install end-to-end dependencies
+        working-directory: e2e
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Run end-to-end tests
+        run: make test-e2e
+
+      - name: Print container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop development containers
+        if: always()
+        run: docker compose down --volumes

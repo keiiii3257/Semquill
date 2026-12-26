@@ -58,3 +58,10 @@ build-web:
 	docker compose exec -T web npm run build
 
 check: lint typecheck architecture test build-web
+
+openapi:
+	docker compose exec -T api python -m semquill.api.export_openapi > docs/openapi.json.tmp
+	mv docs/openapi.json.tmp docs/openapi.json
+
+generate-api: openapi
+	docker compose exec -T web npm run generate:api

@@ -6,6 +6,6 @@ router = APIRouter(
 )
 
 
-@router.get("/live")
+@router.get("/live", operation_id="getLiveness")
 def liveness() -> dict[str, str]:
     return {"status": "ok"}

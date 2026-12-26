@@ -34,6 +34,7 @@ flowchart TD
     DB --> PG[(PostgreSQL)]
     Worker[Future Background Worker] -.-> Application
     Worker -.-> Jobs[(PostgreSQL Job Queue)]
+```
 
 ## Backend responsibilities
 

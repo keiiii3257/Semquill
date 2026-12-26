@@ -52,3 +52,10 @@ The Supabase CLI manages local PostgreSQL, authentication,
 and storage infrastructure.
 
 See `spec.md` for the architectural specification.
+
+## Documentation
+
+- [Project specification](spec.md)
+- [System architecture](docs/architecture.md)
+- [Architecture Decision Records](docs/adr/)
+- [OpenAPI specification](docs/openapi.json)

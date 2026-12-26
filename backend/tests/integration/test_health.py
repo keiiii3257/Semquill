@@ -1,12 +1,11 @@
 import httpx
 import pytest
-
-from semquill.api.main import create_app
+from fastapi import FastAPI
 
 
 @pytest.mark.anyio
-async def test_liveness() -> None:
-    transport = httpx.ASGITransport(app=create_app())
+async def test_liveness(app: FastAPI) -> None:
+    transport = httpx.ASGITransport(app=app)
 
     async with httpx.AsyncClient(
         transport=transport,
@@ -19,8 +18,8 @@ async def test_liveness() -> None:
 
 
 @pytest.mark.anyio
-async def test_openapi_documents_liveness() -> None:
-    transport = httpx.ASGITransport(app=create_app())
+async def test_openapi_documents_liveness(app: FastAPI) -> None:
+    transport = httpx.ASGITransport(app=app)
 
     async with httpx.AsyncClient(
         transport=transport,

@@ -44,3 +44,6 @@ xcuserdata/
 
 # Logs
 *.log
+
+# Supabase private signing keys
+supabase/signing_keys.json

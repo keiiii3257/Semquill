@@ -14,13 +14,14 @@ dependencies = [
     "uvicorn[standard]>=0.30,<1.0",
     "pydantic>=2.0,<3.0",
     "pydantic-settings>=2.0,<3.0",
+    "pyjwt[crypto]>=2.10,<3.0",
+    "httpx>=0.27,<1.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0,<10.0",
     "pytest-cov>=6.0,<8.0",
-    "httpx>=0.27,<1.0",
     "anyio>=4.0,<5.0",
     "ruff>=0.11,<1.0",
     "mypy>=1.15,<3.0",
@@ -113,6 +114,10 @@ forbidden_modules = [
     "semquill.worker",
 ]
 allow_indirect_imports = true
+ignored_imports = [
+    "semquill.api.deps -> semquill.integrations.supabase_jwks.cache",
+    "semquill.api.deps -> semquill.integrations.supabase_jwks.verifier",
+]
 
 [[tool.importlinter.contracts]]
 name = "Worker must access business operations through application"

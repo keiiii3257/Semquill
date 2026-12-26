@@ -38,6 +38,7 @@ HTTP_ERROR_CODES = {
     422: "validation_error",
     429: "rate_limited",
     500: "internal_error",
+    503: "service_unavailable",
 }
 
 
@@ -99,6 +100,8 @@ async def handle_http_error(
 
     if status == 404:
         detail = "The requested resource was not found."
+    elif status == 503:
+        detail = "The service is temporarily unavailable."
     elif status >= 500:
         detail = "An internal server error occurred."
 

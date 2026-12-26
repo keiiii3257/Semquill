@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.pytype/
+
+# Node.js
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Operating system
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# Supabase local state
+supabase/.temp/
+supabase/.branches/
+
+# Playwright
+playwright-report/
+test-results/
+
+# Xcode
+DerivedData/
+xcuserdata/
+
+# Logs
+*.log

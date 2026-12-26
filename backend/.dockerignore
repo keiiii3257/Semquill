@@ -12,3 +12,4 @@ __pycache__/
 htmlcov/
 .env
 .env.*
+.import_linter_cache/

@@ -47,3 +47,5 @@ xcuserdata/
 
 # Supabase private signing keys
 supabase/signing_keys.json
+
+.import_linter_cache/

@@ -1,0 +1,89 @@
+from typing import Literal, Self
+
+from pydantic import AnyHttpUrl, Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        case_sensitive=False,
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    app_env: Literal[
+        "development",
+        "test",
+        "staging",
+        "production",
+    ]
+
+    supabase_url: AnyHttpUrl
+    supabase_jwt_issuer: AnyHttpUrl
+    supabase_jwt_audience: Literal["authenticated"]
+    supabase_jwks_url: AnyHttpUrl
+
+    cors_allowed_origins: list[AnyHttpUrl] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_configuration(self) -> Self:
+        local_environment = self.app_env in {"development", "test"}
+
+        base_url = self.supabase_url
+
+        if (
+            base_url.path not in (None, "/")
+            or base_url.username is not None
+            or base_url.password is not None
+            or base_url.query is not None
+            or base_url.fragment is not None
+        ):
+            raise ValueError("SUPABASE_URL must be a base URL")
+
+        if base_url.scheme != "https":
+            if not local_environment or base_url.host not in {
+                "localhost",
+                "127.0.0.1",
+            }:
+                raise ValueError("SUPABASE_URL must use HTTPS")
+
+        base = str(base_url).rstrip("/")
+        expected_issuer = f"{base}/auth/v1"
+
+        if str(self.supabase_jwt_issuer) != expected_issuer:
+            raise ValueError("SUPABASE_JWT_ISSUER must match SUPABASE_URL")
+
+        expected_jwks = f"{expected_issuer}/.well-known/jwks.json"
+
+        local_docker_jwks = (
+            local_environment
+            and base == "http://127.0.0.1:54321"
+            and str(self.supabase_jwks_url)
+            == "http://host.docker.internal:54321/auth/v1/.well-known/jwks.json"
+        )
+
+        if str(self.supabase_jwks_url) != expected_jwks and not local_docker_jwks:
+            raise ValueError("SUPABASE_JWKS_URL must match the trusted issuer")
+
+        for origin in self.cors_allowed_origins:
+            if (
+                origin.path not in (None, "/")
+                or origin.username is not None
+                or origin.password is not None
+                or origin.query is not None
+                or origin.fragment is not None
+            ):
+                raise ValueError(
+                    "CORS origins must contain only scheme, host, and port"
+                )
+
+            if not local_environment and origin.scheme != "https":
+                raise ValueError(
+                    "CORS origins must use HTTPS outside development and test"
+                )
+
+        return self
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [str(origin).rstrip("/") for origin in self.cors_allowed_origins]

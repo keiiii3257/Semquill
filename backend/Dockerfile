@@ -16,4 +16,4 @@ RUN uv sync --locked --extra dev --python /usr/local/bin/python3.12
 
 EXPOSE 8000
 
-CMD ["python", "-m", "uvicorn", "semquill.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["python", "-m", "uvicorn", "semquill.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--reload"]

@@ -1,18 +1,62 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
+from semquill.api.errors import register_error_handlers
 from semquill.api.health import router as health_router
+from semquill.api.middleware import (
+    RequestIdMiddleware,
+    UnhandledErrorMiddleware,
+)
+from semquill.api.openapi import SemquillAPI
+from semquill.config import Settings
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(
+def create_app(settings: Settings | None = None) -> FastAPI:
+    if settings is None:
+        settings = Settings()
+
+    app = SemquillAPI(
         title="Semquill API",
         description="API for the Semquill academic planning platform.",
         version="0.1.0.dev0",
     )
 
+    app.state.settings = settings
+
+    app.add_middleware(UnhandledErrorMiddleware)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=[
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "OPTIONS",
+        ],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Request-ID",
+            "If-Match",
+            "If-None-Match",
+            "Idempotency-Key",
+        ],
+        expose_headers=[
+            "X-Request-ID",
+            "ETag",
+            "Location",
+            "Retry-After",
+        ],
+    )
+
+    app.add_middleware(RequestIdMiddleware)
+
+    register_error_handlers(app)
+
     app.include_router(health_router)
 
     return app
-
-
-app = create_app()

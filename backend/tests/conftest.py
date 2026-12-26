@@ -11,7 +11,7 @@ def anyio_backend() -> str:
 
 
 @pytest.fixture
-def app() -> FastAPI:
+def settings() -> Settings:
     settings = Settings(
         app_env="test",
         supabase_url="http://127.0.0.1:54321",
@@ -21,4 +21,9 @@ def app() -> FastAPI:
         cors_allowed_origins=["http://localhost:5173"],
     )
 
+    return settings
+
+
+@pytest.fixture
+def app(settings: Settings) -> FastAPI:
     return create_app(settings)

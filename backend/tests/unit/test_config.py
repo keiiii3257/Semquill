@@ -20,6 +20,14 @@ def configure_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in values.items():
         monkeypatch.setenv(name, value)
 
+    for name in (
+        "SUPABASE_JWKS_CACHE_TTL_SECONDS",
+        "SUPABASE_JWKS_REFRESH_COOLDOWN_SECONDS",
+        "SUPABASE_JWKS_TIMEOUT_SECONDS",
+        "SUPABASE_JWT_LEEWAY_SECONDS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
 
 def test_valid_development_configuration() -> None:
     settings = Settings()
@@ -84,3 +92,71 @@ def test_valid_production_configuration(
     settings = Settings()
 
     assert settings.app_env == "production"
+
+
+def test_authentication_configuration_defaults() -> None:
+    settings = Settings()
+
+    assert settings.supabase_jwks_cache_ttl_seconds == 300
+    assert settings.supabase_jwks_refresh_cooldown_seconds == 5
+    assert settings.supabase_jwks_timeout_seconds == 5
+    assert settings.supabase_jwt_leeway_seconds == 30
+
+
+def test_authentication_configuration_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SUPABASE_JWKS_CACHE_TTL_SECONDS", "600")
+    monkeypatch.setenv("SUPABASE_JWKS_REFRESH_COOLDOWN_SECONDS", "10")
+    monkeypatch.setenv("SUPABASE_JWKS_TIMEOUT_SECONDS", "8")
+    monkeypatch.setenv("SUPABASE_JWT_LEEWAY_SECONDS", "15")
+
+    settings = Settings()
+
+    assert settings.supabase_jwks_cache_ttl_seconds == 600
+    assert settings.supabase_jwks_refresh_cooldown_seconds == 10
+    assert settings.supabase_jwks_timeout_seconds == 8
+    assert settings.supabase_jwt_leeway_seconds == 15
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("SUPABASE_JWKS_CACHE_TTL_SECONDS", "0"),
+        ("SUPABASE_JWKS_CACHE_TTL_SECONDS", "3601"),
+        ("SUPABASE_JWKS_REFRESH_COOLDOWN_SECONDS", "0"),
+        ("SUPABASE_JWKS_REFRESH_COOLDOWN_SECONDS", "31"),
+        ("SUPABASE_JWKS_TIMEOUT_SECONDS", "0"),
+        ("SUPABASE_JWKS_TIMEOUT_SECONDS", "16"),
+        ("SUPABASE_JWT_LEEWAY_SECONDS", "-1"),
+        ("SUPABASE_JWT_LEEWAY_SECONDS", "61"),
+    ],
+)
+def test_invalid_authentication_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_empty_optional_authentication_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SUPABASE_JWKS_CACHE_TTL_SECONDS", "")
+
+    settings = Settings()
+
+    assert settings.supabase_jwks_cache_ttl_seconds == 300
+
+
+def test_empty_required_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SUPABASE_URL", "")
+
+    with pytest.raises(ValidationError):
+        Settings()

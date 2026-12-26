@@ -56,6 +56,40 @@ class SemquillAPI(FastAPI):
                     problem_response_documentation("Unexpected server error"),
                 )
 
+                if any(
+                    "SupabaseBearer" in requirement
+                    for requirement in operation.get("security", [])
+                ):
+                    unauthorized = responses.setdefault(
+                        "401",
+                        problem_response_documentation(
+                            "Authentication required or access token invalid"
+                        ),
+                    )
+
+                    unauthorized.setdefault("headers", {}).setdefault(
+                        "WWW-Authenticate",
+                        {
+                            "description": "Bearer authentication challenge",
+                            "schema": {"type": "string"},
+                        },
+                    )
+
+                    unavailable = responses.setdefault(
+                        "503",
+                        problem_response_documentation(
+                            "Authentication service temporarily unavailable"
+                        ),
+                    )
+
+                    unavailable.setdefault("headers", {}).setdefault(
+                        "Retry-After",
+                        {
+                            "description": "Suggested retry delay in seconds",
+                            "schema": {"type": "string"},
+                        },
+                    )
+
                 default_validation_schema = (
                     responses.get("422", {})
                     .get("content", {})

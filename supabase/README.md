@@ -46,3 +46,37 @@ supabase stop
   application migrations.
 - Local development credentials must never be reused
   in hosted environments.
+
+## Authentication smoke test
+
+The backend includes an opt-in integration test that
+verifies a real access token issued by local Supabase.
+
+Start the local development stack:
+
+```bash
+make up
+```
+
+Run the authentication smoke test:
+
+```bash
+docker compose exec -T \
+    -e SEMQUILL_LOCAL_AUTH_TEST=1 \
+    -e SEMQUILL_LOCAL_PUBLISHABLE_KEY="$(docker compose exec -T web printenv VITE_SUPABASE_PUBLISHABLE_KEY)" \
+    api python -m pytest -s \
+    tests/integration/test_local_supabase_auth.py
+```
+
+The test creates a synthetic local account, obtains an
+ES256 access token, and verifies that Semquill authenticates
+the correct user identity.
+
+The test refuses to run against hosted Supabase projects.
+It is skipped during ordinary automated test runs.
+
+Synthetic accounts created during testing may be removed
+through Authentication > Users in local Supabase Studio.
+
+Never share or commit private signing keys, secret keys,
+passwords, or access and refresh tokens.

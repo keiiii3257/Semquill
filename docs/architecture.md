@@ -57,6 +57,25 @@ flowchart TD
 - Generate client code from the OpenAPI specification.
 - Introduce additional infrastructure only when justified.
 
+## Backend authentication
+
+FastAPI verifies Supabase-issued ES256 access tokens using
+public signing keys retrieved from the configured JWKS
+endpoint.
+
+The authentication adapter maintains a per-process key cache
+with bounded refresh behavior. Invalid tokens are rejected,
+and unavailable trusted signing keys cause authentication
+to fail closed.
+
+Protected endpoints use the `CurrentUser` dependency.
+The verified user UUID will be used by subsequent
+application authorization and database RLS mechanisms.
+
+Authentication dependencies are wired through `api/deps.py`.
+Import Linter permits only the specific integration imports
+required by this dependency-injection boundary.
+
 ## Quality assurance
 
 The continuous integration pipeline verifies:
@@ -75,6 +94,7 @@ The continuous integration pipeline verifies:
 - [ADR 0001: Modular monolith](adr/0001-modular-monolith.md)
 - [ADR 0002: PDF extraction](adr/0002-pdfplumber.md)
 - [ADR 0003: PostgreSQL job queue](adr/0003-pg-job-queue.md)
+- [ADR 0006: Browser session storage](adr/0006-browser-session-storage.md)
 
 ## Detailed specification
 

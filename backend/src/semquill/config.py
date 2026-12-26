@@ -9,6 +9,7 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
         hide_input_in_errors=True,
+        env_ignore_empty=True,
     )
 
     app_env: Literal[
@@ -22,6 +23,30 @@ class Settings(BaseSettings):
     supabase_jwt_issuer: AnyHttpUrl
     supabase_jwt_audience: Literal["authenticated"]
     supabase_jwks_url: AnyHttpUrl
+
+    supabase_jwks_cache_ttl_seconds: int = Field(
+        default=300,
+        ge=30,
+        le=3600,
+    )
+
+    supabase_jwks_refresh_cooldown_seconds: int = Field(
+        default=5,
+        ge=1,
+        le=30,
+    )
+
+    supabase_jwks_timeout_seconds: int = Field(
+        default=5,
+        ge=1,
+        le=15,
+    )
+
+    supabase_jwt_leeway_seconds: int = Field(
+        default=30,
+        ge=0,
+        le=60,
+    )
 
     cors_allowed_origins: list[AnyHttpUrl] = Field(min_length=1)
 

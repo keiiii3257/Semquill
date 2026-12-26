@@ -1,6 +1,8 @@
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from semquill.api.deps import create_lifespan
 from semquill.api.errors import register_error_handlers
 from semquill.api.health import router as health_router
 from semquill.api.middleware import (
@@ -11,7 +13,11 @@ from semquill.api.openapi import SemquillAPI
 from semquill.config import Settings
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    jwks_transport: httpx.AsyncBaseTransport | None = None,
+) -> FastAPI:
     if settings is None:
         settings = Settings()
 
@@ -19,6 +25,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Semquill API",
         description="API for the Semquill academic planning platform.",
         version="0.1.0.dev0",
+        lifespan=create_lifespan(
+            settings,
+            transport=jwks_transport,
+        ),
     )
 
     app.state.settings = settings

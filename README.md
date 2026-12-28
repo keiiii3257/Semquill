@@ -10,18 +10,22 @@ An academic productivity ecosystem web application that students upload their sy
 - Docker Desktop
 - Supabase CLI
 - Make
+- uv
 
 ### Initial Setup
 
 1. Clone the repository.
 2. Copy `.env.example` to `.env` and configure local values.
-3. Generate a local ES256 signing key as described in
-   `supabase/README.md`, if one does not already exist.
-4. Start the development stack.
+3. Generate a local ES256 signing key as described in [`supabase/README.md`](supabase/README.md).
+4. Start local Supabase.
+5. Provision the database roles and apply the administrative baseline following the database setup instructions in [`supabase/README.md`](supabase/README.md).
+6. Start the development containers.
 
 ```bash
 make up
 ```
+
+Initial database provisioning is required only once per fresh local database. Ordinary development restarts preserve existing database state.
 
 ### Backend Configuration
 
@@ -37,7 +41,9 @@ SUPABASE_URL=http://127.0.0.1:54321
 SUPABASE_JWT_ISSUER=http://127.0.0.1:54321/auth/v1
 SUPABASE_JWT_AUDIENCE=authenticated
 SUPABASE_JWKS_URL=http://host.docker.internal:54321/auth/v1/.well-known/jwks.json
-CORS_ALLOWED_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]
+CORS_ALLOWED_ORIGINS='["http://localhost:5173","http://127.0.0.1:5173"]'
+DATABASE_URL=postgresql+psycopg://semquill_app:YOUR_RUNTIME_PASSWORD@host.docker.internal:54322/postgres?sslmode=disable
+DATABASE_MIGRATION_URL=postgresql+psycopg://semquill_migrator:YOUR_MIGRATION_PASSWORD@127.0.0.1:54322/postgres?sslmode=disable
 ```
 
 The Docker-specific JWKS address allows the API container
@@ -52,6 +58,18 @@ HTTP application responses include an `X-Request-ID`
 header for request correlation.
 
 Never commit `.env` or private signing keys.
+
+### Health Checks
+
+- `GET /health/live`: verifies that the API process is running.
+- `GET /health/ready`: verifies database connectivity and
+  restricted runtime role validity.
+
+Neither endpoint requires authentication.
+
+The readiness endpoint returns HTTP 503 when the database
+is unavailable, while the liveness endpoint remains
+independent of PostgreSQL.
 
 ### Local Services
 

@@ -16,7 +16,10 @@ jobs:
   quality:
     name: Quality and integration checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
+
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
 
     steps:
       - name: Checkout repository
@@ -32,6 +35,23 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: "3.8.0"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.14.0"
+
+      - name: Install Python
+        run: uv python install 3.12
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --locked --extra dev
+
       - name: Prepare environment
         run: |
           cat > .env <<'EOF'
@@ -40,11 +60,112 @@ jobs:
           SUPABASE_JWT_ISSUER=http://127.0.0.1:54321/auth/v1
           SUPABASE_JWT_AUDIENCE=authenticated
           SUPABASE_JWKS_URL=http://127.0.0.1:54321/auth/v1/.well-known/jwks.json
-          CORS_ALLOWED_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]
+          CORS_ALLOWED_ORIGINS='["http://localhost:5173","http://127.0.0.1:5173"]'
+          DATABASE_URL=postgresql+psycopg://semquill_app:ci-only-runtime-password@127.0.0.1:54322/postgres?sslmode=disable
+          DATABASE_MIGRATION_URL=postgresql+psycopg://semquill_migrator:ci-only-migration-password@127.0.0.1:54322/postgres?sslmode=disable
           VITE_API_BASE_URL=http://localhost:8000
           VITE_SUPABASE_URL=http://127.0.0.1:54321
           VITE_SUPABASE_PUBLISHABLE_KEY=
           EOF
+
+      - name: Generate local signing key
+        run: |
+          supabase gen signing-key \
+            --algorithm ES256 \
+            --append > /dev/null
+
+      - name: Start isolated Supabase
+        run: |
+          if ! supabase start \
+            -x realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector \
+            > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
+            echo "Supabase failed to start."
+            docker ps -a
+            exit 1
+          fi
+
+      - name: Provision database roles
+        run: |
+          docker exec -i supabase_db_Semquill \
+            psql -X \
+            -v ON_ERROR_STOP=1 \
+            -U postgres \
+            -d postgres \
+            < supabase/bootstrap_roles.sql
+
+          docker exec -i supabase_db_Semquill \
+            psql -X \
+            -v ON_ERROR_STOP=1 \
+            -U postgres \
+            -d postgres <<'SQL'
+          ALTER ROLE semquill_app
+            PASSWORD 'ci-only-runtime-password';
+
+          ALTER ROLE semquill_migrator
+            PASSWORD 'ci-only-migration-password';
+          SQL
+
+      - name: Apply administrative baseline
+        working-directory: backend
+        env:
+          SEMQUILL_BOOTSTRAP_PASSWORD: postgres
+        run: |
+          uv run --locked --extra dev python \
+            -m semquill.db.bootstrap_baseline
+
+      - name: Apply ordinary database migrations
+        working-directory: backend
+        run: |
+          uv run --locked --extra dev --env-file ../.env \
+            alembic upgrade head
+
+          uv run --locked --extra dev --env-file ../.env \
+            alembic current --verbose
+
+      - name: Run live database and authentication security tests
+        run: |
+          local_supabase_env="$(supabase status -o env)"
+
+          export SEMQUILL_LOCAL_RLS_TEST=1
+          export SEMQUILL_LOCAL_POOLER_TEST=1
+          export SEMQUILL_LOCAL_AUTH_TEST=1
+
+          export SEMQUILL_LOCAL_SERVICE_ROLE_KEY="$(
+            printf '%s\n' "$local_supabase_env" |
+            sed -n 's/^SERVICE_ROLE_KEY=//p' |
+            tr -d '"'
+          )"
+
+          export SEMQUILL_LOCAL_PUBLISHABLE_KEY="$(
+            printf '%s\n' "$local_supabase_env" |
+            sed -n 's/^PUBLISHABLE_KEY=//p' |
+            tr -d '"'
+          )"
+
+          test -n "$SEMQUILL_LOCAL_SERVICE_ROLE_KEY"
+          test -n "$SEMQUILL_LOCAL_PUBLISHABLE_KEY"
+
+          printf '::add-mask::%s\n' \
+            "$SEMQUILL_LOCAL_SERVICE_ROLE_KEY"
+
+          cd backend
+
+          uv run --locked --extra dev --env-file ../.env \
+            python -m pytest \
+            tests/integration/test_database_security.py \
+            tests/integration/test_local_supabase_auth.py
+
+      - name: Reclaim unused Docker image space
+        run: |
+          echo "Disk usage before cleanup:"
+          df -h /
+          docker system df
+
+          docker image prune -af
+
+          echo "Disk usage after cleanup:"
+          df -h /
+          docker system df
 
       - name: Start development containers
         run: |
@@ -56,6 +177,11 @@ jobs:
             --retry 20 --retry-connrefused \
             --retry-delay 2 --max-time 5 \
             http://127.0.0.1:8000/health/live
+
+          curl --fail --silent --show-error \
+            --retry 20 --retry-connrefused \
+            --retry-delay 2 --max-time 5 \
+            http://127.0.0.1:8000/health/ready
 
           curl --fail --silent --show-error \
             --retry 20 --retry-connrefused \
@@ -123,3 +249,7 @@ jobs:
       - name: Stop development containers
         if: always()
         run: docker compose down --volumes
+
+      - name: Stop isolated Supabase
+        if: always()
+        run: supabase stop --no-backup

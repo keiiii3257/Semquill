@@ -19,6 +19,10 @@ def settings() -> Settings:
         supabase_jwt_audience="authenticated",
         supabase_jwks_url=("http://127.0.0.1:54321/auth/v1/.well-known/jwks.json"),
         cors_allowed_origins=["http://localhost:5173"],
+        database_url=(
+            "postgresql+psycopg://semquill_app:test-password"
+            "@127.0.0.1:54322/postgres?sslmode=disable"
+        ),
     )
 
     return settings

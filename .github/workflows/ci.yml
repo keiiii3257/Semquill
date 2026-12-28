@@ -76,7 +76,9 @@ jobs:
 
       - name: Start isolated Supabase
         run: |
-          if ! supabase start > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
+          if ! supabase start \
+            -x realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector \
+            > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
             echo "Supabase failed to start."
             docker ps -a
             exit 1
@@ -152,6 +154,18 @@ jobs:
             python -m pytest \
             tests/integration/test_database_security.py \
             tests/integration/test_local_supabase_auth.py
+
+      - name: Reclaim unused Docker image space
+        run: |
+          echo "Disk usage before cleanup:"
+          df -h /
+          docker system df
+
+          docker image prune -af
+
+          echo "Disk usage after cleanup:"
+          df -h /
+          docker system df
 
       - name: Start development containers
         run: |

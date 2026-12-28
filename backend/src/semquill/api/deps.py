@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import Annotated, cast
 
@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from semquill.config import Settings
+from semquill.db.session import Database
 from semquill.integrations.supabase_jwks.cache import (
     JwksCache,
     JwksUnavailableError,
@@ -54,10 +55,17 @@ def create_lifespan(
                 leeway_seconds=settings.supabase_jwt_leeway_seconds,
             )
 
+            database = Database(settings)
+            app.state.database = database
+
             try:
                 yield
             finally:
-                del app.state.jwt_verifier
+                try:
+                    await database.close()
+                finally:
+                    del app.state.database
+                    del app.state.jwt_verifier
 
     return lifespan
 
@@ -117,4 +125,32 @@ async def get_current_user(
 CurrentUser = Annotated[
     AuthenticatedUser,
     Depends(get_current_user),
+]
+
+
+async def get_database(request: Request) -> Database:
+    database = getattr(
+        request.app.state,
+        "database",
+        None,
+    )
+
+    if not isinstance(database, Database):
+        raise RuntimeError("Database is not initialized")
+
+    return database
+
+
+async def get_database_readiness(
+    database: Annotated[
+        Database,
+        Depends(get_database),
+    ],
+) -> Callable[[], Awaitable[bool]]:
+    return database.is_ready
+
+
+DatabaseReadiness = Annotated[
+    Callable[[], Awaitable[bool]],
+    Depends(get_database_readiness),
 ]

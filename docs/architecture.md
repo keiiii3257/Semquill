@@ -13,7 +13,7 @@ application and future native clients.
 - Frontend: React, TypeScript, Vite, Tailwind CSS,
   TanStack Query.
 - Backend: Python 3.12, FastAPI, Pydantic.
-- Database: PostgreSQL through Supabase.
+- Database: PostgreSQL through Supabase, SQLAlchemy 2.x, Psycopg 3, and Alembic.
 - Authentication: Supabase Auth.
 - File storage: Supabase Storage.
 - Local development: Docker Compose and Supabase CLI.
@@ -69,12 +69,51 @@ and unavailable trusted signing keys cause authentication
 to fail closed.
 
 Protected endpoints use the `CurrentUser` dependency.
-The verified user UUID will be used by subsequent
-application authorization and database RLS mechanisms.
+The verified user UUID is the identity supplied to managed
+database transactions. Future application services must
+also explicitly filter queries by the authenticated owner.
 
 Authentication dependencies are wired through `api/deps.py`.
 Import Linter permits only the specific integration imports
 required by this dependency-injection boundary.
+
+## Database persistence and security
+
+SQLAlchemy provides asynchronous runtime database
+transactions using Psycopg 3. Alembic manages versioned
+database schema migrations.
+
+```mermaid
+flowchart TD
+    JWT[Verified Supabase JWT] --> UUID[Authenticated user UUID]
+    UUID --> Service[Application service]
+    Service --> Transaction[Managed database transaction]
+    Transaction --> Identity[Transaction-local user identity]
+    Identity --> RLS[PostgreSQL row-level security]
+    RLS --> PG[(PostgreSQL)]
+```
+
+User-scoped transactions run exclusively through
+`Database.user_transaction()`.
+
+The runtime role cannot bypass RLS or modify application
+database schema. The transaction manager validates the
+actual database role before yielding a session.
+
+The `profiles` table references the authoritative
+Supabase Auth user ID and enforces ownership using
+`FORCE ROW LEVEL SECURITY`.
+
+Database identity is scoped to the transaction and is
+discarded after commit or rollback.
+
+The initial administrative migration preserves the
+Supabase Auth foreign key, then transfers object ownership
+to the dedicated migration role. All ordinary migrations
+use the restricted migrator credentials.
+
+Database security tests verify direct PostgreSQL access
+and Supavisor transaction-mode pooling.
 
 ## Quality assurance
 
@@ -88,6 +127,9 @@ The continuous integration pipeline verifies:
 - Generated API client consistency.
 - Frontend production builds.
 - End-to-end smoke tests.
+- Real local Supabase authentication tests.
+- Database role and schema migration verification.
+- Cross-user database isolation and transaction pooling tests.
 
 ## Architecture decisions
 
@@ -95,6 +137,7 @@ The continuous integration pipeline verifies:
 - [ADR 0002: PDF extraction](adr/0002-pdfplumber.md)
 - [ADR 0003: PostgreSQL job queue](adr/0003-pg-job-queue.md)
 - [ADR 0006: Browser session storage](adr/0006-browser-session-storage.md)
+- [ADR 0008: Database bootstrap and ownership](adr/0008-database-bootstrap-and-ownership.md)
 
 ## Detailed specification
 

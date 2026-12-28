@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from semquill.config import Settings
+from semquill.config import MigrationSettings, Settings
 
 
 @pytest.fixture(autouse=True)
@@ -15,6 +15,14 @@ def configure_environment(monkeypatch: pytest.MonkeyPatch) -> None:
             "http://host.docker.internal:54321/auth/v1/.well-known/jwks.json"
         ),
         "CORS_ALLOWED_ORIGINS": '["http://localhost:5173"]',
+        "DATABASE_URL": (
+            "postgresql+psycopg://semquill_app:test-password"
+            "@127.0.0.1:54322/postgres?sslmode=disable"
+        ),
+        "DATABASE_MIGRATION_URL": (
+            "postgresql+psycopg://semquill_migrator:test-password"
+            "@127.0.0.1:54322/postgres?sslmode=disable"
+        ),
     }
 
     for name, value in values.items():
@@ -88,7 +96,11 @@ def test_valid_production_configuration(
         "CORS_ALLOWED_ORIGINS",
         '["https://semquill.example.com"]',
     )
-
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql+psycopg://semquill_app.projectref:test-password"
+        "@pooler.example.com:6543/postgres?sslmode=verify-full",
+    )
     settings = Settings()
 
     assert settings.app_env == "production"
@@ -160,3 +172,96 @@ def test_empty_required_configuration(
 
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_valid_database_configuration() -> None:
+    settings = Settings()
+
+    assert settings.database_url.get_secret_value().startswith(
+        "postgresql+psycopg://semquill_app:"
+    )
+
+    assert "test-password" not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "not-a-url",
+        ("sqlite:///test.db"),
+        ("postgresql://semquill_app:password@localhost/postgres?sslmode=disable"),
+        ("postgresql+psycopg://postgres:password@localhost/postgres?sslmode=disable"),
+        (
+            "postgresql+psycopg://semquill_migrator:password"
+            "@localhost/postgres?sslmode=disable"
+        ),
+        ("postgresql+psycopg://semquill_app@localhost/postgres?sslmode=disable"),
+        ("postgresql+psycopg://semquill_app:password@localhost/postgres"),
+        (
+            "postgresql+psycopg://semquill_app:password"
+            "@db.example.com/postgres?sslmode=disable"
+        ),
+        (
+            "postgresql+psycopg://semquill_app:password"
+            "@localhost/postgres?sslmode=disable&user=postgres"
+        ),
+    ],
+)
+def test_invalid_database_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+    url: str,
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", url)
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_missing_database_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DATABASE_URL")
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_valid_migration_configuration() -> None:
+    settings = MigrationSettings()
+
+    assert settings.database_migration_url.get_secret_value().startswith(
+        "postgresql+psycopg://semquill_migrator:"
+    )
+
+    assert "test-password" not in repr(settings)
+
+
+def test_migration_rejects_runtime_role(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "DATABASE_MIGRATION_URL",
+        "postgresql+psycopg://semquill_app:password@localhost/postgres?sslmode=disable",
+    )
+
+    with pytest.raises(ValidationError):
+        MigrationSettings()
+
+
+def test_missing_migration_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DATABASE_MIGRATION_URL")
+
+    with pytest.raises(ValidationError):
+        MigrationSettings()
+
+
+def test_runtime_does_not_require_migration_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DATABASE_MIGRATION_URL")
+
+    settings = Settings()
+
+    assert settings.database_url is not None

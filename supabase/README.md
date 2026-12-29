@@ -187,6 +187,11 @@ The database integration suite verifies:
 - Restricted database role privileges.
 - Auth foreign key integrity.
 - Direct Data API role restrictions.
+- Idempotent profile initialization.
+- Partial profile updates and preference preservation.
+- Authenticated profile endpoints using real ES256 access tokens.
+- Concurrent profile initialization and updates.
+- Cross-user profile isolation through the API.
 
 Start the initialized local Supabase stack, then run:
 
@@ -195,9 +200,17 @@ Start the initialized local Supabase stack, then run:
     export SEMQUILL_LOCAL_RLS_TEST=1
     export SEMQUILL_LOCAL_POOLER_TEST=1
 
+    local_supabase_env="$(supabase status -o env)"
+
     export SEMQUILL_LOCAL_SERVICE_ROLE_KEY="$(
-        supabase status -o env |
+        printf '%s\n' "$local_supabase_env" |
         sed -n 's/^SERVICE_ROLE_KEY=//p' |
+        tr -d '"'
+    )"
+
+    export SEMQUILL_LOCAL_PUBLISHABLE_KEY="$(
+        printf '%s\n' "$local_supabase_env" |
+        sed -n 's/^PUBLISHABLE_KEY=//p' |
         tr -d '"'
     )"
 
@@ -212,6 +225,13 @@ Start the initialized local Supabase stack, then run:
 These tests create disposable local Auth users and remove
 them after testing. The service-role key is used only for
 test account provisioning and cleanup.
+
+The publishable key is used to obtain ordinary authenticated
+access tokens for disposable test accounts. Live profile tests
+exercise real JWT verification, application services, and
+PostgreSQL persistence without mocking those components.
+
+All profile test accounts are removed after testing.
 
 The tests refuse to run against hosted Supabase projects.
 

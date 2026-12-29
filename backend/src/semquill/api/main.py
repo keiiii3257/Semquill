@@ -10,6 +10,7 @@ from semquill.api.middleware import (
     UnhandledErrorMiddleware,
 )
 from semquill.api.openapi import SemquillAPI
+from semquill.api.profile import router as profile_router
 from semquill.config import Settings
 
 
@@ -68,5 +69,10 @@ def create_app(
     register_error_handlers(app)
 
     app.include_router(health_router)
+
+    app.include_router(
+        profile_router,
+        prefix="/api/v1",
+    )
 
     return app

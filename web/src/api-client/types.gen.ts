@@ -5,6 +5,16 @@ export type ClientOptions = {
 };
 
 /**
+ * HTTPValidationError
+ */
+export type HttpValidationError = {
+    /**
+     * Detail
+     */
+    detail?: Array<ValidationError>;
+};
+
+/**
  * ProblemDetail
  */
 export type ProblemDetail = {
@@ -43,6 +53,109 @@ export type ProblemDetail = {
 };
 
 /**
+ * ProfilePatch
+ */
+export type ProfilePatch = {
+    /**
+     * Display Name
+     *
+     * Omit to preserve; null clears the display name.
+     */
+    display_name?: string | null;
+    /**
+     * Preferences to merge into existing settings.
+     */
+    preferences?: ProfilePreferencesPatch;
+    /**
+     * Timezone
+     *
+     * IANA timezone identifier. Omit to preserve.
+     */
+    timezone?: string;
+};
+
+/**
+ * ProfilePreferencesPatch
+ */
+export type ProfilePreferencesPatch = {
+    /**
+     * Default Missing Policy
+     *
+     * Omit to preserve the existing preference.
+     */
+    default_missing_policy?: 'zero' | 'exclude';
+};
+
+/**
+ * ProfilePreferencesResponse
+ */
+export type ProfilePreferencesResponse = {
+    /**
+     * Default Missing Policy
+     */
+    default_missing_policy: 'zero' | 'exclude';
+};
+
+/**
+ * ProfileResponse
+ */
+export type ProfileResponse = {
+    /**
+     * Ai Consent At
+     */
+    ai_consent_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Display Name
+     */
+    display_name: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    preferences: ProfilePreferencesResponse;
+    /**
+     * Timezone
+     */
+    timezone: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * ValidationError
+ */
+export type ValidationError = {
+    /**
+     * Context
+     */
+    ctx?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Input
+     */
+    input?: unknown;
+    /**
+     * Location
+     */
+    loc: Array<string | number>;
+    /**
+     * Message
+     */
+    msg: string;
+    /**
+     * Error Type
+     */
+    type: string;
+};
+
+/**
  * ValidationIssue
  */
 export type ValidationIssue = {
@@ -55,6 +168,80 @@ export type ValidationIssue = {
      */
     pointer: string;
 };
+
+export type GetMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me';
+};
+
+export type GetMeErrors = {
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type GetMeError = GetMeErrors[keyof GetMeErrors];
+
+export type GetMeResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileResponse;
+};
+
+export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+
+export type PatchMeData = {
+    body: ProfilePatch;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me';
+};
+
+export type PatchMeErrors = {
+    /**
+     * Malformed request body
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type PatchMeError = PatchMeErrors[keyof PatchMeErrors];
+
+export type PatchMeResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileResponse;
+};
+
+export type PatchMeResponse = PatchMeResponses[keyof PatchMeResponses];
 
 export type GetLivenessData = {
     body?: never;

@@ -115,6 +115,45 @@ use the restricted migrator credentials.
 Database security tests verify direct PostgreSQL access
 and Supavisor transaction-mode pooling.
 
+## Profile management
+
+The authenticated profile API is exposed through
+`GET /api/v1/me` and `PATCH /api/v1/me`.
+
+```mermaid
+flowchart TD
+    Request[Authenticated HTTP request] --> Router[Profile router]
+    Router --> Schema[HTTP request validation]
+    Schema --> Service[ProfileService]
+    Service --> Transaction[User-scoped transaction]
+    Transaction --> Queries[Profile persistence queries]
+    Queries --> PG[(PostgreSQL with RLS)]
+    PG --> Data[Application profile data]
+    Data --> Response[HTTP response schema]
+```
+
+The profile implementation separates HTTP schemas,
+application-level data types, application services,
+and SQLAlchemy persistence models.
+
+The application service owns transaction boundaries.
+Profile initialization is idempotent and uses PostgreSQL
+conflict handling to prevent duplicate creation.
+
+Profile updates acquire a row-level lock before calculating
+changes. Preference updates preserve unrelated stored values,
+and unchanged updates avoid unnecessary database writes.
+
+The HTTP layer receives ownership from the verified JWT
+rather than client-supplied identifiers.
+
+Profiles are not versioned sync resources in Release 0.1.
+Successful profile responses use `Cache-Control: no-store`.
+
+The implementation is verified through schema unit tests,
+application unit tests, mocked-service API integration tests,
+and live tests against local Supabase Auth and PostgreSQL.
+
 ## Quality assurance
 
 The continuous integration pipeline verifies:
@@ -130,6 +169,7 @@ The continuous integration pipeline verifies:
 - Real local Supabase authentication tests.
 - Database role and schema migration verification.
 - Cross-user database isolation and transaction pooling tests.
+- Authenticated profile initialization, updates, concurrent requests, and cross-user isolation.
 
 ## Architecture decisions
 

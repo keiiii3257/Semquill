@@ -71,6 +71,28 @@ The readiness endpoint returns HTTP 503 when the database
 is unavailable, while the liveness endpoint remains
 independent of PostgreSQL.
 
+### Profile API
+
+The backend exposes authenticated profile management:
+
+- `GET /api/v1/me`: retrieves or initializes the current
+  user's profile.
+- `PATCH /api/v1/me`: updates display name, timezone,
+  and the default missing-work preference.
+
+Both endpoints require a valid Supabase Bearer access token.
+Profile ownership is derived from the authenticated identity.
+
+The backend preserves omitted fields during partial updates
+and rejects unsupported or read-only request fields.
+
+The API contract is available through Swagger UI at
+`http://localhost:8000/docs`.
+
+See [the project specification](spec.md) for the full profile
+contract and [Supabase development instructions](supabase/README.md)
+for live authentication and database testing.
+
 ### Local Services
 
 - Frontend: http://localhost:5173
@@ -89,6 +111,7 @@ make lint
 make build-web
 make check
 make down
+make generate-api
 ```
 
 ### Architecture

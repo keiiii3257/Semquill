@@ -6,6 +6,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from semquill.application.profile_service import ProfileService
 from semquill.config import Settings
 from semquill.db.session import Database
 from semquill.integrations.supabase_jwks.cache import (
@@ -153,4 +154,20 @@ async def get_database_readiness(
 DatabaseReadiness = Annotated[
     Callable[[], Awaitable[bool]],
     Depends(get_database_readiness),
+]
+
+
+async def get_profile_service(
+    database: Annotated[
+        Database,
+        Depends(get_database),
+    ],
+) -> ProfileService:
+    """Provide the profile application service."""
+    return ProfileService(database)
+
+
+ProfileServiceDep = Annotated[
+    ProfileService,
+    Depends(get_profile_service),
 ]

@@ -277,21 +277,20 @@ Definitions per course (percent of 100):
 - **Errors:** **RFC 9457** `application/problem+json`: `{type, title, status, detail, instance, code, request_id, errors?:[{pointer, detail}]}`. `type` is a stable URI under `/problems/<code>`. Validation → 422 with `errors[]` using JSON pointers.
 - **Status codes:** 200/201 (Location header)/202 (async)/204; 304 (ETag); 400 malformed; 401; 404; 409 conflict (duplicate upload, state conflict, idempotency mismatch); 412 (`If-Match` failed); 413 too large; 415 unsupported media; 422 validation; 429 rate/quota (with `Retry-After`); 5xx.
 - **Pagination:** cursor-based on list endpoints: `?limit=50` (max 200) → `{data:[], next_cursor}`. Calendar/range endpoints require `from`/`to` (max 400 days) instead.
-- **Concurrency:** entities expose `version`; responses carry `ETag: "<version>"`; PATCH/DELETE accept `If-Match` (required for clients that sync, optional for web v1).
+- **Concurrency:** versioned entities expose `version`; responses carry `ETag: "<version>"`; PATCH/DELETE accept `If-Match` (required for clients that sync, optional for web v1). Profiles are not a synced resource in Release 0.1 and do not use version-based concurrency. Profile updates use row-level locking to protect read-merge-write operations. Concurrent updates to the same field use last-write-wins semantics.
 - **Idempotency:** `Idempotency-Key` header (UUID) honored on `POST /syllabi`, `/syllabi/{id}/confirm`, `/planner/accept`, `/syllabi/{id}/retry`. Stored in `idempotency_keys` (24h). Same key + same body → replay stored response; same key + different body → 409. Independently, confirm is **naturally idempotent** (already confirmed + same payload hash → 200 original result; different payload → 409).
 - **Transactions:** confirm, planner accept, account deletion, and bulk item creation are single DB transactions (all or nothing).
 - **Timestamps:** ISO-8601 UTC for instants; local `due_all_day` items also expose `local_date` and `timezone`.
 - **Compatibility/versioning:** additive changes (new optional fields/endpoints/enum values) within `/api/v1`; clients must ignore unknown fields and tolerate unknown enums (esp. Swift). Breaking changes → `/api/v2` with ≥6 months overlap; deprecations via `Deprecation`/`Sunset` headers. CI runs an OpenAPI diff (oasdiff) against the committed `docs/openapi.json` and fails on breaking changes.
 - **Rate limits:** per-user and per-IP; stricter on upload/extract (see §7.5). `X-Request-ID` accepted/echoed on every response.
-- **Caching:** `ETag` + `Cache-Control: private, max-age=0, must-revalidate` for most GETs; `/summary/widget`: ETag, `private, max-age=60`, supports `If-None-Match` → 304.
+- **Caching:** `ETag` + `Cache-Control: private, max-age=0, must-revalidate` for most GETs; successful `GET/PATCH /me` responses use `Cache-Control: no-store` without ETags in Release 0.1. `/summary/widget`: ETag, `private, max-age=60`, supports `If-None-Match` → 304.
 
 ### 5.2 Endpoints
 
 | Area | Endpoints |
 |---|---|
 | Health | `GET /health/live` (process up), `GET /health/ready` (DB reachable; no auth) |
-| Me | `GET/PATCH /me` (timezone, preferences, `ai_consent`), `GET /me/usage` (remaining extraction/upload quota, reset times), `DELETE /me` (account deletion, requires `confirm: true` + recent auth), `GET /me/export` (JSON data export, post-1.0) |
-| Terms | `GET/POST /terms`, `GET/PATCH/DELETE /terms/{id}` (DELETE = archive unless `?hard=true` and empty) |
+| Me | `GET/PATCH /me` (display name, timezone, missing-work preference; Release 0.1), AI consent management and `GET /me/usage` (Release 0.2), `DELETE /me` (account deletion, requires `confirm: true` + recent auth), `GET /me/export` (JSON data export, post-1.0) || Terms | `GET/POST /terms`, `GET/PATCH/DELETE /terms/{id}` (DELETE = archive unless `?hard=true` and empty) |
 | Courses | `GET/POST /courses` (`?term_id=&archived=`), `GET/PATCH/DELETE /courses/{id}` |
 | Meetings | `GET/POST /courses/{id}/meetings`, `PATCH/DELETE /meetings/{id}` |
 | Syllabi | `POST /courses/{id}/syllabi` (multipart, → 202), `GET /courses/{id}/syllabi`, `GET /syllabi/{id}` (status + extraction for review), `PUT /syllabi/{id}/draft` (autosave review edits), `POST /syllabi/{id}/confirm`, `POST /syllabi/{id}/retry` (failed/dead only; quota rules in §7.5), `GET /syllabi/{id}/download` (→ `{url, expires_at}` 60s signed URL), `DELETE /syllabi/{id}` (file + extraction; items stay) |
@@ -306,6 +305,24 @@ Definitions per course (percent of 100):
 | Dashboard | `GET /dashboard` (central: next 7 days, top priorities, workload summary, needs-attention, per-course grade snapshot), `GET /courses/{id}/dashboard` |
 | Widget | `GET /summary/widget` (kept): `{generated_at, next_items[≤5], today_sessions[], heaviest_day, overdue_count}` |
 | Sync | `GET /sync/changes?cursor=&resources=items,todos,...` |
+
+**Profile contract (Release 0.1):**
+
+- `GET /api/v1/me` retrieves or lazily initializes the authenticated user's profile and returns HTTP 200.
+- `PATCH /api/v1/me` initializes the profile if necessary, applies supplied changes, and returns the complete profile with HTTP 200.
+- Both operations derive ownership exclusively from the verified Supabase JWT subject.
+- Response fields: `id`, `display_name`, `timezone`, `preferences.default_missing_policy`, `ai_consent_at`, `created_at`, and `updated_at`.
+- Initial defaults: `display_name = null`, `timezone = UTC`, `default_missing_policy = zero`, and `ai_consent_at = null`.
+- Editable fields in Release 0.1:
+  - `display_name`: 1–100 characters after trimming whitespace, or null to clear the value; control characters are rejected.
+  - `timezone`: a valid IANA timezone identifier.
+  - `preferences.default_missing_policy`: `zero` or `exclude`.
+- PATCH distinguishes omitted fields from explicitly provided values. Omitted fields remain unchanged.
+- Preference updates merge into the existing JSONB object, preserving unrelated stored preferences.
+- Empty or unchanged updates do not modify `updated_at` on an existing profile.
+- Unknown and read-only request fields are rejected with HTTP 422. Malformed JSON returns HTTP 400.
+- AI consent is read-only in Release 0.1; consent management is deferred to Release 0.2.
+- Planner-specific preferences are not exposed until their corresponding functionality is implemented.
 
 **Key shapes (abridged):**
 - Item: `{id, course_id, category_id, title, kind, due_at, due_all_day, event_start_at, event_end_at, date_confidence, estimated_minutes, actual_minutes, difficulty, status, completed_at, grading_status, points_possible, points_earned, weight_override_pct, effective_weight_pct, source, provenance?:{page, quote, extraction_id}, version, updated_at}`.
@@ -362,7 +379,7 @@ Trigger: new PDF uploaded to a course that already has a confirmed syllabus (dif
 - **JWT verification (no network call per request):** use the project's **asymmetric signing keys** via the JWKS endpoint (`/auth/v1/.well-known/jwks.json`, cached with TTL + refresh-on-unknown-`kid`); PyJWT with algorithm **allow-list = ES256** (RS256 only if the project's key is RSA; reject `none` and all HS* algorithms). Validate `exp`, `nbf`, signature, `iss == https://<project>.supabase.co/auth/v1`, `aud == "authenticated"`, `sub` is a UUID, `role == "authenticated"`. 
 - **Decided 2026-12-25: asymmetric JWT signing keys, ES256 preferred.** Tokens are verified only with Supabase's **public** signing keys fetched from the project's JWKS endpoint (trusted source pinned by configuration: `SUPABASE_URL` → expected issuer and JWKS URL; no keys or URLs taken from the token). Validation is mandatory for signature, `iss`, `aud`, `exp` (and `nbf` when present) with small clock leeway (≤ 60s). The legacy shared HS256 secret is **not used** and must not be configured in the API.
 - **Setup checklist (completed before any authentication code in Release 0.1):** (1) for each Supabase project (staging, production) enable/rotate to asymmetric signing keys and select ES256, and confirm the JWKS endpoint returns the key; (2) record `SUPABASE_URL`, issuer, and audience in `.env.example` (names only) and host secret stores; (3) determine how the local Supabase CLI stack issues asymmetric tokens (verify the current CLI mechanism, e.g. a signing-keys setting in its config); if local issuance of ES256 isn't supported, automated tests use a locally generated ES256 keypair + JWKS fixture (already in §8) and staging exercises the real flow; (4) document key-rotation handling: JWKS cache with TTL and refresh-on-unknown-`kid`, previous keys remain valid until they expire; (5) add the forged-token test suite (§8).
-- Profile row is created lazily on first authenticated call (`INSERT … ON CONFLICT DO NOTHING`) from the verified `sub`.
+- Profile rows are initialized lazily from the verified `sub` using `INSERT ... ON CONFLICT DO NOTHING`. In Release 0.1, both authenticated profile endpoints support initialization. Future profile-dependent application operations must ensure that the profile exists before performing writes that require its foreign key, using the shared profile initialization operation within their application transaction.
 - **SPA token storage (decided 2026-12-25): Supabase SDK-managed browser session storage for the MVP** (supabase-js default; access token in memory/refreshed by the SDK, session persisted in browser storage), no custom token handling. **Trade-offs, documented in an ADR (0006):** JavaScript-readable storage means a successful XSS could read the session, unlike an HttpOnly cookie; in exchange there is no BFF to build, the same Bearer-token API serves the macOS client unchanged, and there is no CSRF surface on the API. Mitigations are therefore mandatory, not optional (see §7.4). **Reconsider a BFF with HttpOnly cookies** if future requirements justify the extra architecture (e.g. handling especially sensitive data, a compliance or institutional requirement, an XSS incident or audit finding, or third-party content/embeds that weaken the CSP).
 
 ### 7.2 Authorization

@@ -1,15 +1,19 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     FetchedValue,
     ForeignKeyConstraint,
+    Index,
+    Integer,
     PrimaryKeyConstraint,
     Table,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects import postgresql
@@ -87,6 +91,111 @@ class Profile(Base):
     ai_consent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+        server_onupdate=FetchedValue(),
+    )
+
+
+class Term(Base):
+    __tablename__ = "terms"
+
+    __table_args__ = (
+        PrimaryKeyConstraint(
+            "id",
+            name="pk_terms",
+        ),
+        ForeignKeyConstraint(
+            ["user_id"],
+            ["public.profiles.id"],
+            name="fk_terms_profiles",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "id",
+            "user_id",
+            name="uq_terms_id_user_id",
+        ),
+        CheckConstraint(
+            "end_date > start_date",
+            name="ck_terms_date_range",
+        ),
+        CheckConstraint(
+            "version >= 1",
+            name="ck_terms_version",
+        ),
+        CheckConstraint(
+            "char_length(btrim(name)) BETWEEN 1 AND 100",
+            name="ck_terms_name_length",
+        ),
+        CheckConstraint(
+            "char_length(timezone) BETWEEN 1 AND 255",
+            name="ck_terms_timezone_length",
+        ),
+        Index(
+            "ix_terms_user_created_id",
+            "user_id",
+            "created_at",
+            "id",
+        ),
+        {"schema": "public"},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        postgresql.UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("pg_catalog.gen_random_uuid()"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        postgresql.UUID(as_uuid=True),
+        nullable=False,
+    )
+
+    name: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    start_date: Mapped[date] = mapped_column(
+        Date,
+        nullable=False,
+    )
+
+    end_date: Mapped[date] = mapped_column(
+        Date,
+        nullable=False,
+    )
+
+    timezone: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("1"),
     )
 
     created_at: Mapped[datetime] = mapped_column(

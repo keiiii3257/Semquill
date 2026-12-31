@@ -128,6 +128,13 @@ Alembic is the sole source of truth for application schema changes. Never use SQ
 
 See [ADR 0008](../docs/adr/0008-database-bootstrap-and-ownership.md) for the administrative baseline decision.
 
+Revision `0002` creates academic terms, the owner-filtered pagination index, database constraints, and forced row-level security policies.
+
+This is an ordinary application migration and executes using `semquill_migrator`. No administrative baseline privileges are required.
+
+For an existing initialized database at revision `0001`, run the ordinary upgrade command to reach revision `0002`.
+Do not rerun the administrative baseline.
+
 ### Local transaction pooler
 
 Supavisor transaction-mode pooling is enabled on port `54329`.
@@ -176,6 +183,34 @@ through Authentication > Users in local Supabase Studio.
 Never share or commit private signing keys, secret keys,
 passwords, or access and refresh tokens.
 
+When running the authentication smoke test directly on the
+host instead of inside Docker, override the Docker-specific
+JWKS hostname with the local loopback address.
+
+```bash
+(
+    export SEMQUILL_LOCAL_AUTH_TEST=1
+
+    local_supabase_env="$(supabase status -o env)"
+
+    export SEMQUILL_LOCAL_PUBLISHABLE_KEY="$(
+        printf '%s\n' "$local_supabase_env" |
+        sed -n 's/^PUBLISHABLE_KEY=//p' |
+        tr -d '"'
+    )"
+
+    cd backend
+
+    uv run --locked --extra dev --env-file ../.env \
+        env SUPABASE_JWKS_URL=http://127.0.0.1:54321/auth/v1/.well-known/jwks.json \
+        python -m pytest \
+        tests/integration/test_local_supabase_auth.py
+)
+```
+
+The override applies only to the test process and does not
+change the Docker development configuration.
+
 ## Database security tests
 
 The database integration suite verifies:
@@ -192,6 +227,13 @@ The database integration suite verifies:
 - Authenticated profile endpoints using real ES256 access tokens.
 - Concurrent profile initialization and updates.
 - Cross-user profile isolation through the API.
+- Term foreign keys, check constraints, and generated defaults.
+- Term ownership isolation and prohibited ownership reassignment.
+- Term archive and logical deletion behavior.
+- Physical deletion restrictions and Data API role restrictions.
+- Cursor-based term pagination.
+- Version preconditions and concurrent term updates.
+- Authenticated term lifecycle and cross-user API isolation.
 
 Start the initialized local Supabase stack, then run:
 
@@ -227,9 +269,14 @@ them after testing. The service-role key is used only for
 test account provisioning and cleanup.
 
 The publishable key is used to obtain ordinary authenticated
-access tokens for disposable test accounts. Live profile tests
-exercise real JWT verification, application services, and
-PostgreSQL persistence without mocking those components.
+access tokens for disposable test accounts. Live profile and
+term tests exercise real JWT verification, application
+services, and PostgreSQL persistence without mocking
+those components.
+
+Disposable accounts created by the database security suite
+are removed after testing. Related profiles and terms are
+removed through the configured foreign-key cascade.
 
 All profile test accounts are removed after testing.
 

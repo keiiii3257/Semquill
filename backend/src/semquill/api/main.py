@@ -11,6 +11,7 @@ from semquill.api.middleware import (
 )
 from semquill.api.openapi import SemquillAPI
 from semquill.api.profile import router as profile_router
+from semquill.api.terms import router as terms_router
 from semquill.config import Settings
 
 
@@ -72,6 +73,11 @@ def create_app(
 
     app.include_router(
         profile_router,
+        prefix="/api/v1",
+    )
+
+    app.include_router(
+        terms_router,
         prefix="/api/v1",
     )
 

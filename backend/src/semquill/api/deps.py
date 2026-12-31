@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from semquill.application.profile_service import ProfileService
+from semquill.application.term_service import TermService
 from semquill.config import Settings
 from semquill.db.session import Database
 from semquill.integrations.supabase_jwks.cache import (
@@ -170,4 +171,20 @@ async def get_profile_service(
 ProfileServiceDep = Annotated[
     ProfileService,
     Depends(get_profile_service),
+]
+
+
+async def get_term_service(
+    database: Annotated[
+        Database,
+        Depends(get_database),
+    ],
+) -> TermService:
+    """Provide the term application service."""
+    return TermService(database)
+
+
+TermServiceDep = Annotated[
+    TermService,
+    Depends(get_term_service),
 ]

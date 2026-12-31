@@ -154,6 +154,117 @@ The implementation is verified through schema unit tests,
 application unit tests, mocked-service API integration tests,
 and live tests against local Supabase Auth and PostgreSQL.
 
+## Terms management
+
+Academic term management is exposed through authenticated
+collection and resource endpoints under `/api/v1/terms`.
+
+```mermaid
+flowchart TD
+    Client[Authenticated client] --> Router[Terms router]
+    Router --> Schema[Request validation]
+    Schema --> Service[TermService]
+    Service --> Transaction[User-scoped transaction]
+    Transaction --> Profiles[Profile persistence]
+    Transaction --> Terms[Term persistence]
+    Terms --> PG[(PostgreSQL with RLS)]
+    Service --> Pagination[Domain cursor utilities]
+    Service --> Data[Application term data]
+    Data --> Response[HTTP response schema]
+```
+
+### Persistence and ownership
+
+Migration `0002` creates the `terms` table using the
+restricted migration role.
+
+Each term belongs to an application profile. A foreign key
+preserves referential integrity, and the unique `(id, user_id)`
+constraint prepares the table for future composite course
+foreign keys.
+
+The table uses enabled and forced row-level security.
+Application queries also explicitly filter by authenticated
+ownership.
+
+The runtime role receives SELECT, INSERT, and UPDATE
+privileges, but cannot physically delete terms. Direct
+Supabase Data API roles do not receive table privileges.
+
+Term creation initializes the owner's profile if needed
+within the same managed database transaction.
+
+### Pagination
+
+Term collections use keyset pagination ordered by
+`created_at DESC, id DESC`.
+
+A composite index on `(user_id, created_at, id)` supports
+owner-filtered pagination.
+
+The cursor encodes its format version, creation timestamp,
+term UUID, and archive filter. Cursors are opaque to
+clients and validated before use.
+
+Pagination retrieves one additional record to determine
+whether another page exists, avoiding a separate total-count
+query.
+
+Cursor encoding is not an authorization mechanism.
+Ownership filtering and row-level security remain mandatory.
+
+Pagination does not provide a multi-request database snapshot;
+concurrent changes may affect the records visible on later pages.
+
+### Versioning and concurrent updates
+
+Terms begin at version 1 and increment their version
+when an actual modification occurs.
+
+Mutation operations acquire a PostgreSQL row-level lock
+before evaluating an optional expected version and
+calculating changes.
+
+Stale version preconditions are rejected with HTTP 412.
+
+An omitted version precondition permits serialized
+read-merge-write updates. Changes to independent fields
+are preserved, while changes to the same field use
+last-write-wins behavior.
+
+Empty or unchanged updates preserve both the version
+and modification timestamp.
+
+The HTTP layer exposes version-based ETags and supports
+conditional GET requests. Resource retrieval and ownership
+verification occur before conditional response evaluation.
+
+### Archive and deletion lifecycle
+
+```mermaid
+flowchart LR
+    Active[Active] -->|Archive| Archived[Archived]
+    Archived -->|Restore| Active
+    Active -->|Logical deletion| Deleted[Deleted]
+    Archived -->|Logical deletion| Deleted
+```
+
+Active and archived terms are selected separately in
+collection queries.
+
+Archived terms can be retrieved individually and restored.
+
+Logical deletion sets `deleted_at` and increments the
+version. Deleted terms are excluded from ordinary
+application reads and updates.
+
+The course-existence restriction and matching parent-locking
+protocol must be introduced with course management, before
+courses can reference terms.
+
+Physical purging and incremental synchronization are
+deferred to later releases.
+
 ## Quality assurance
 
 The continuous integration pipeline verifies:
@@ -170,6 +281,11 @@ The continuous integration pipeline verifies:
 - Database role and schema migration verification.
 - Cross-user database isolation and transaction pooling tests.
 - Authenticated profile initialization, updates, concurrent requests, and cross-user isolation.
+- Term schema constraints, ownership policies, and restricted runtime privileges.
+- Keyset pagination, including identical creation timestamps and malformed cursors.
+- Conditional HTTP requests, optimistic concurrency, and no-op updates.
+- Authenticated term creation, archive, restoration, and logical deletion.
+- Concurrent term updates and cross-user isolation using real Supabase access tokens.
 
 ## Architecture decisions
 

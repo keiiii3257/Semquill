@@ -97,7 +97,14 @@ Change vs draft v1: `packages/core` (which contained the LLM call) is replaced b
 
 **profiles**(id pk→auth.users, display_name, timezone default 'UTC', preferences jsonb [max_session_min, daily_study_cap_min, weights, default_missing_policy ('zero'|'exclude', default 'zero')], ai_consent_at timestamptz null, created_at...)
 
-**terms**(id, user_id, name, start_date, end_date, **timezone** (IANA, campus tz; interprets all-day items/meetings), archived_at). CHECK end_date > start_date. UNIQUE (id,user_id).
+**terms**(id, user_id → profiles.id ON DELETE CASCADE, name, start_date, end_date, **timezone** (IANA, campus tz; interprets all-day items/meetings), archived_at, deleted_at, version, created_at, updated_at).
+
+- CHECK `end_date > start_date`; CHECK `version >= 1`.
+- Names must contain 1–100 characters after trimming, and timezone identifiers must contain 1–255 characters. Full name and IANA timezone validation occurs in the application layer.
+- UNIQUE `(id, user_id)` supports future composite course foreign keys.
+- INDEX `(user_id, created_at, id)` supports owner-filtered keyset pagination.
+- Duplicate term names and overlapping term date ranges are permitted.
+- The runtime role has SELECT, INSERT, and UPDATE privileges, but cannot physically delete terms.
 
 **courses**(id, user_id, term_id, code, title, instructor, color, credit_hours numeric(3,1) null, **missing_policy** text not null default 'inherit' check in ('inherit','zero','exclude'), archived_at, deleted_at, version). FK (term_id,user_id)→terms **ON DELETE RESTRICT** (UI offers archive; hard delete of a term requires deleting/moving courses). UNIQUE (id,user_id); UNIQUE (user_id, term_id, lower(code)) where deleted_at is null.
 
@@ -290,7 +297,8 @@ Definitions per course (percent of 100):
 | Area | Endpoints |
 |---|---|
 | Health | `GET /health/live` (process up), `GET /health/ready` (DB reachable; no auth) |
-| Me | `GET/PATCH /me` (display name, timezone, missing-work preference; Release 0.1), AI consent management and `GET /me/usage` (Release 0.2), `DELETE /me` (account deletion, requires `confirm: true` + recent auth), `GET /me/export` (JSON data export, post-1.0) || Terms | `GET/POST /terms`, `GET/PATCH/DELETE /terms/{id}` (DELETE = archive unless `?hard=true` and empty) |
+| Me | `GET/PATCH /me` (display name, timezone, missing-work preference; Release 0.1), AI consent management and `GET /me/usage` (Release 0.2), `DELETE /me` (account deletion, requires `confirm: true` + recent auth), `GET /me/export` (JSON data export, post-1.0) |
+| Terms | `GET/POST /terms`, `GET/PATCH/DELETE /terms/{id}` (DELETE archives by default; `?hard=true` marks an empty term as deleted for subsequent physical purging) |
 | Courses | `GET/POST /courses` (`?term_id=&archived=`), `GET/PATCH/DELETE /courses/{id}` |
 | Meetings | `GET/POST /courses/{id}/meetings`, `PATCH/DELETE /meetings/{id}` |
 | Syllabi | `POST /courses/{id}/syllabi` (multipart, → 202), `GET /courses/{id}/syllabi`, `GET /syllabi/{id}` (status + extraction for review), `PUT /syllabi/{id}/draft` (autosave review edits), `POST /syllabi/{id}/confirm`, `POST /syllabi/{id}/retry` (failed/dead only; quota rules in §7.5), `GET /syllabi/{id}/download` (→ `{url, expires_at}` 60s signed URL), `DELETE /syllabi/{id}` (file + extraction; items stay) |
@@ -324,6 +332,30 @@ Definitions per course (percent of 100):
 - AI consent is read-only in Release 0.1; consent management is deferred to Release 0.2.
 - Planner-specific preferences are not exposed until their corresponding functionality is implemented.
 
+**Terms contract (Release 0.1):**
+
+- All operations derive ownership exclusively from the verified Supabase JWT subject.
+- `POST /api/v1/terms` creates a term and initializes the owner's profile if needed within one transaction. Returns HTTP 201 with `Location` and `ETag`.
+- Creation requires `name`, `start_date`, `end_date`, and `timezone`.
+- Names contain 1–100 characters after trimming whitespace; control characters are rejected.
+- Dates use the exact `YYYY-MM-DD` calendar-date format. The end date must be strictly later than the start date.
+- The timezone must be a valid IANA timezone identifier.
+- Response fields: `id`, `name`, `start_date`, `end_date`, `timezone`, `archived_at`, `version`, `created_at`, and `updated_at`.
+- `GET /api/v1/terms` returns `{data: [], next_cursor}` using keyset pagination ordered by `(created_at DESC, id DESC)`.
+- Listing accepts `limit` (default 50, minimum 1, maximum 200), an optional opaque cursor, and `archived` (default false). `archived=false` returns active terms only; `archived=true` returns archived terms only.
+- Invalid cursors and cursors associated with a different archive filter return HTTP 400.
+- `GET /api/v1/terms/{id}` retrieves an active or archived term. Missing, foreign-owned, and logically deleted terms return HTTP 404.
+- Individual GET responses include an ETag, `Cache-Control: private, max-age=0, must-revalidate`, and `Vary: Authorization`. A matching valid `If-None-Match` returns HTTP 304 without a response body.
+- Collection GET and successful mutation responses use `Cache-Control: no-store`.
+- PATCH supports `name`, `start_date`, `end_date`, `timezone`, and `archived`. Omitted fields remain unchanged; explicit null values and unsupported or read-only fields are rejected with HTTP 422.
+- PATCH validates the merged date range, including changes to only one date.
+- Normal DELETE archives a term and returns HTTP 204. Repeating archive deletion is a no-op. `PATCH` with `archived: false` restores an archived term.
+- `DELETE ?hard=true` logically deletes an empty term by setting `deleted_at` and returns HTTP 204. Physical purging remains deferred.
+- Before introducing courses, the hard-delete operation must enforce the course-existence restriction. Course creation and term deletion must coordinate parent locking to avoid concurrent creation/deletion races.
+- Terms begin at version 1. Actual mutations increment the version; empty and unchanged mutations preserve the version and `updated_at`.
+- PATCH and DELETE accept an optional `If-Match` containing one strong quoted positive integer within the database integer range, for example `"1"`. Unsupported or malformed preconditions return HTTP 400; stale preconditions return HTTP 412.
+- Mutation operations serialize read-merge-write operations through row-level locking.
+
 **Key shapes (abridged):**
 - Item: `{id, course_id, category_id, title, kind, due_at, due_all_day, event_start_at, event_end_at, date_confidence, estimated_minutes, actual_minutes, difficulty, status, completed_at, grading_status, points_possible, points_earned, weight_override_pct, effective_weight_pct, source, provenance?:{page, quote, extraction_id}, version, updated_at}`.
 - Syllabus: `{id, course_id, version, status, failure:{code,message}?, created_at, confirmed_at, extraction?:{items[], grading_categories[], course_meta, warnings[]}}`, where extracted items add `confidence`, `issues[]`, and `quote_verified: bool`.
@@ -336,6 +368,7 @@ Definitions per course (percent of 100):
 - Every synced row has `updated_at`; `deleted_at` rows stay for 90 days. `GET /sync/changes?cursor=` returns `{changes:{items:{upserted:[...], deleted:[ids]}, todos:{...}}, next_cursor, has_more}`; the opaque cursor encodes `(updated_at, id)`. Clients request again from `next_cursor`; a client whose cursor is older than 90 days gets `410 Gone` → full resync via list endpoints.
 - Concurrent-commit skew is handled by cursors lagging "now" by 5s on the server. A monotonic `change_seq` bigserial is the upgrade path if skew bites.
 - The web app does not need sync (TanStack Query refetch/invalidation); this exists for the macOS cache and widgets, but the contract and columns are built from the start since retrofitting `deleted_at` is expensive.
+- **Term deletion:** normal DELETE archives the term. Permanent deletion (`?hard=true`) is permitted only for empty terms and sets `deleted_at`, preserving the deletion record for the future 90-day purge policy. Deleted terms are excluded from ordinary resource endpoints. Physical purging and incremental synchronization remain deferred.
 
 ## 6. Syllabus processing pipeline
 

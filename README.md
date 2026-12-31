@@ -93,6 +93,45 @@ See [the project specification](spec.md) for the full profile
 contract and [Supabase development instructions](supabase/README.md)
 for live authentication and database testing.
 
+### Terms API
+
+The backend supports authenticated academic term management:
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/api/v1/terms` | List active or archived terms |
+| POST | `/api/v1/terms` | Create a term |
+| GET | `/api/v1/terms/{id}` | Retrieve a term |
+| PATCH | `/api/v1/terms/{id}` | Update or restore a term |
+| DELETE | `/api/v1/terms/{id}` | Archive a term |
+
+Term creation requires a name, start date, end date,
+and valid IANA timezone.
+
+The backend initializes the user's profile when necessary.
+All term operations enforce authenticated ownership and
+PostgreSQL row-level security.
+
+Term listings support cursor-based pagination and archive
+filtering. Individual terms support version-based ETags,
+conditional retrieval, and optional update preconditions.
+
+Normal deletion archives a term. The `hard=true` query
+parameter marks a term as logically deleted instead of
+physically removing its database record.
+
+Course-existence restrictions will be implemented with
+course management. Physical purging remains deferred.
+
+The OpenAPI specification and generated TypeScript client
+include all five term operations.
+
+The interactive term management UI has not yet been implemented.
+
+See [the project specification](spec.md) for the complete
+contract and [the system architecture](docs/architecture.md)
+for implementation details.
+
 ### Local Services
 
 - Frontend: http://localhost:5173

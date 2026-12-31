@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetLivenessData, GetLivenessErrors, GetLivenessResponses, GetMeData, GetMeErrors, GetMeResponses, GetReadinessData, GetReadinessErrors, GetReadinessResponses, PatchMeData, PatchMeErrors, PatchMeResponses } from './types.gen';
+import type { CreateTermData, CreateTermErrors, CreateTermResponses, DeleteTermData, DeleteTermErrors, DeleteTermResponses, GetLivenessData, GetLivenessErrors, GetLivenessResponses, GetMeData, GetMeErrors, GetMeResponses, GetReadinessData, GetReadinessErrors, GetReadinessResponses, GetTermData, GetTermErrors, GetTermResponses, ListTermsData, ListTermsErrors, ListTermsResponses, PatchMeData, PatchMeErrors, PatchMeResponses, PatchTermData, PatchTermErrors, PatchTermResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -37,6 +37,69 @@ export const getMe = <ThrowOnError extends boolean = false>(options?: Options<Ge
 export const patchMe = <ThrowOnError extends boolean = false>(options: Options<PatchMeData, ThrowOnError>): RequestResult<PatchMeResponses, PatchMeErrors, ThrowOnError> => (options.client ?? client).patch<PatchMeResponses, PatchMeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/me',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Terms
+ *
+ * List active or archived terms owned by the user.
+ */
+export const listTerms = <ThrowOnError extends boolean = false>(options?: Options<ListTermsData, ThrowOnError>): RequestResult<ListTermsResponses, ListTermsErrors, ThrowOnError> => (options?.client ?? client).get<ListTermsResponses, ListTermsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/terms',
+    ...options
+});
+
+/**
+ * Create Term
+ *
+ * Create an owned academic term.
+ */
+export const createTerm = <ThrowOnError extends boolean = false>(options: Options<CreateTermData, ThrowOnError>): RequestResult<CreateTermResponses, CreateTermErrors, ThrowOnError> => (options.client ?? client).post<CreateTermResponses, CreateTermErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/terms',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Term
+ *
+ * Archive or logically delete an owned term.
+ */
+export const deleteTerm = <ThrowOnError extends boolean = false>(options: Options<DeleteTermData, ThrowOnError>): RequestResult<DeleteTermResponses, DeleteTermErrors, ThrowOnError> => (options.client ?? client).delete<DeleteTermResponses, DeleteTermErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/terms/{term_id}',
+    ...options
+});
+
+/**
+ * Get Term
+ *
+ * Retrieve an owned term with conditional caching.
+ */
+export const getTerm = <ThrowOnError extends boolean = false>(options: Options<GetTermData, ThrowOnError>): RequestResult<GetTermResponses, GetTermErrors, ThrowOnError> => (options.client ?? client).get<GetTermResponses, GetTermErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/terms/{term_id}',
+    ...options
+});
+
+/**
+ * Patch Term
+ *
+ * Partially update an owned term.
+ */
+export const patchTerm = <ThrowOnError extends boolean = false>(options: Options<PatchTermData, ThrowOnError>): RequestResult<PatchTermResponses, PatchTermErrors, ThrowOnError> => (options.client ?? client).patch<PatchTermResponses, PatchTermErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/terms/{term_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',

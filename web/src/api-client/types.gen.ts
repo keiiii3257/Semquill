@@ -128,6 +128,120 @@ export type ProfileResponse = {
 };
 
 /**
+ * TermCreateRequest
+ */
+export type TermCreateRequest = {
+    /**
+     * End Date
+     */
+    end_date: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Start Date
+     */
+    start_date: string;
+    /**
+     * Timezone
+     */
+    timezone: string;
+};
+
+/**
+ * TermListResponse
+ */
+export type TermListResponse = {
+    /**
+     * Data
+     */
+    data: Array<TermResponse>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+};
+
+/**
+ * TermPatch
+ */
+export type TermPatch = {
+    /**
+     * Archived
+     *
+     * True archives the term; false restores it.
+     */
+    archived?: boolean;
+    /**
+     * End Date
+     *
+     * Omit to preserve the existing end date.
+     */
+    end_date?: string;
+    /**
+     * Name
+     *
+     * Omit to preserve the existing name.
+     */
+    name?: string;
+    /**
+     * Start Date
+     *
+     * Omit to preserve the existing start date.
+     */
+    start_date?: string;
+    /**
+     * Timezone
+     *
+     * Omit to preserve the existing timezone.
+     */
+    timezone?: string;
+};
+
+/**
+ * TermResponse
+ */
+export type TermResponse = {
+    /**
+     * Archived At
+     */
+    archived_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * End Date
+     */
+    end_date: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Start Date
+     */
+    start_date: string;
+    /**
+     * Timezone
+     */
+    timezone: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * ValidationError
  */
 export type ValidationError = {
@@ -242,6 +356,286 @@ export type PatchMeResponses = {
 };
 
 export type PatchMeResponse = PatchMeResponses[keyof PatchMeResponses];
+
+export type ListTermsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Archived
+         */
+        archived?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+    };
+    url: '/api/v1/terms';
+};
+
+export type ListTermsErrors = {
+    /**
+     * Invalid pagination cursor
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type ListTermsError = ListTermsErrors[keyof ListTermsErrors];
+
+export type ListTermsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TermListResponse;
+};
+
+export type ListTermsResponse = ListTermsResponses[keyof ListTermsResponses];
+
+export type CreateTermData = {
+    body: TermCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/terms';
+};
+
+export type CreateTermErrors = {
+    /**
+     * Malformed request body
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type CreateTermError = CreateTermErrors[keyof CreateTermErrors];
+
+export type CreateTermResponses = {
+    /**
+     * Successful Response
+     */
+    201: TermResponse;
+};
+
+export type CreateTermResponse = CreateTermResponses[keyof CreateTermResponses];
+
+export type DeleteTermData = {
+    body?: never;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * Optional strong version ETag, for example "1".
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Term Id
+         */
+        term_id: string;
+    };
+    query?: {
+        /**
+         * Hard
+         */
+        hard?: boolean;
+    };
+    url: '/api/v1/terms/{term_id}';
+};
+
+export type DeleteTermErrors = {
+    /**
+     * Malformed conditional request
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Term not found
+     */
+    404: ProblemDetail;
+    /**
+     * Term version precondition failed
+     */
+    412: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type DeleteTermError = DeleteTermErrors[keyof DeleteTermErrors];
+
+export type DeleteTermResponses = {
+    /**
+     * Term archived or logically deleted
+     */
+    204: void;
+};
+
+export type DeleteTermResponse = DeleteTermResponses[keyof DeleteTermResponses];
+
+export type GetTermData = {
+    body?: never;
+    headers?: {
+        /**
+         * If-None-Match
+         */
+        'If-None-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Term Id
+         */
+        term_id: string;
+    };
+    query?: never;
+    url: '/api/v1/terms/{term_id}';
+};
+
+export type GetTermErrors = {
+    /**
+     * Malformed conditional request
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Term not found
+     */
+    404: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type GetTermError = GetTermErrors[keyof GetTermErrors];
+
+export type GetTermResponses = {
+    /**
+     * Successful Response
+     */
+    200: TermResponse;
+};
+
+export type GetTermResponse = GetTermResponses[keyof GetTermResponses];
+
+export type PatchTermData = {
+    body: TermPatch;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * Optional strong version ETag, for example "1".
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Term Id
+         */
+        term_id: string;
+    };
+    query?: never;
+    url: '/api/v1/terms/{term_id}';
+};
+
+export type PatchTermErrors = {
+    /**
+     * Malformed conditional request
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Term not found
+     */
+    404: ProblemDetail;
+    /**
+     * Term version precondition failed
+     */
+    412: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type PatchTermError = PatchTermErrors[keyof PatchTermErrors];
+
+export type PatchTermResponses = {
+    /**
+     * Successful Response
+     */
+    200: TermResponse;
+};
+
+export type PatchTermResponse = PatchTermResponses[keyof PatchTermResponses];
 
 export type GetLivenessData = {
     body?: never;

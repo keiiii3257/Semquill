@@ -120,8 +120,14 @@ Normal deletion archives a term. The `hard=true` query
 parameter marks a term as logically deleted instead of
 physically removing its database record.
 
-Course-existence restrictions will be implemented with
-course management. Physical purging remains deferred.
+Logical deletion is rejected with HTTP 409 when a term
+contains non-deleted courses. Archived courses also prevent
+logical deletion of their parent term.
+
+Courses must be moved to another term or logically deleted
+before the parent term can be logically deleted.
+
+Physical purging remains deferred.
 
 The OpenAPI specification and generated TypeScript client
 include all five term operations.
@@ -131,6 +137,59 @@ The interactive term management UI has not yet been implemented.
 See [the project specification](spec.md) for the complete
 contract and [the system architecture](docs/architecture.md)
 for implementation details.
+
+### Courses API
+
+The backend supports authenticated academic course management:
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/api/v1/courses` | List active or archived courses |
+| POST | `/api/v1/courses` | Create a course |
+| GET | `/api/v1/courses/{id}` | Retrieve a course |
+| PATCH | `/api/v1/courses/{id}` | Update, move, archive, or restore a course |
+| DELETE | `/api/v1/courses/{id}` | Archive or logically delete a course |
+
+Course creation requires an owned, active parent term,
+a course code, and a course title.
+
+Optional course properties include instructor, color,
+credit hours, and the course-level missing-work policy.
+
+Course codes are case-insensitively unique within each
+user's term. Archived courses retain their code reservation,
+while logically deleted courses release it.
+
+Courses can be moved between owned terms. Creation and
+movement into archived terms are prohibited.
+
+Course listings support cursor-based pagination, term
+filtering, and archive filtering. Global listings exclude
+courses belonging to archived terms. Explicitly selecting an
+owned archived term allows its courses to be listed.
+
+Individual courses support version-based ETags,
+conditional retrieval, and optional update preconditions.
+
+Normal deletion archives a course. The `hard=true` query
+parameter performs logical deletion rather than physically
+removing the database record.
+
+All operations enforce authenticated ownership, PostgreSQL
+row-level security, and composite parent ownership
+constraints.
+
+The OpenAPI specification and generated TypeScript client
+include all five course operations.
+
+The interactive course management UI, recurring course
+meetings, and dependent academic resources have not yet
+been implemented.
+
+See [the project specification](spec.md) for the complete
+contract and [the system architecture](docs/architecture.md)
+for implementation details.
+
 
 ### Local Services
 

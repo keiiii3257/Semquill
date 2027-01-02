@@ -28,6 +28,7 @@ class Database:
 
         self._engine = create_async_engine(
             url,
+            isolation_level="READ COMMITTED",
             pool_size=pool_size,
             max_overflow=0,
             pool_timeout=5,

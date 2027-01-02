@@ -14,6 +14,7 @@ from semquill.application.term_types import (
     InvalidTermQuery,
     TermCreate,
     TermData,
+    TermHasCourses,
     TermNotFound,
     TermPage,
     TermVersionConflict,
@@ -429,6 +430,41 @@ async def test_delete_term(
         user_id,
         TERM_ID,
         hard=hard,
+        expected_version=1,
+    )
+
+
+async def test_delete_term_with_courses(
+    client: httpx.AsyncClient,
+    auth_headers: dict[str, str],
+    user_id: UUID,
+    mock_term_service: NonCallableMagicMock,
+) -> None:
+    mock_term_service.delete_term.side_effect = TermHasCourses()
+
+    response = await client.delete(
+        TERM_URL,
+        headers={
+            **auth_headers,
+            "If-Match": '"1"',
+        },
+        params={"hard": "true"},
+    )
+
+    assert_problem(
+        response,
+        409,
+        "term_has_courses",
+    )
+
+    assert response.json()["detail"] == (
+        "The term cannot be deleted while it contains courses."
+    )
+
+    mock_term_service.delete_term.assert_awaited_once_with(
+        user_id,
+        TERM_ID,
+        hard=True,
         expected_version=1,
     )
 

@@ -180,8 +180,8 @@ restricted migration role.
 
 Each term belongs to an application profile. A foreign key
 preserves referential integrity, and the unique `(id, user_id)`
-constraint prepares the table for future composite course
-foreign keys.
+constraint supports the composite course foreign key introduced
+in migration `0003`.
 
 The table uses enabled and forced row-level security.
 Application queries also explicitly filter by authenticated
@@ -258,12 +258,203 @@ Logical deletion sets `deleted_at` and increments the
 version. Deleted terms are excluded from ordinary
 application reads and updates.
 
-The course-existence restriction and matching parent-locking
-protocol must be introduced with course management, before
-courses can reference terms.
+Logical deletion of a term requires that no non-deleted
+courses reference it. Archived courses also prevent logical
+deletion of their parent term.
+
+A term containing courses may still be archived.
+
+Term deletion and course creation or movement coordinate
+through parent row-level locking. The existence check and
+logical deletion execute within the same transaction.
+
+The runtime database uses READ COMMITTED isolation so a
+course-existence check performed after acquiring the parent
+lock observes committed changes from preceding transactions.
 
 Physical purging and incremental synchronization are
 deferred to later releases.
+
+## Courses management
+
+Academic course management is exposed through authenticated
+collection and resource endpoints under `/api/v1/courses`.
+
+```mermaid
+flowchart TD
+    Client[Authenticated client] --> Router[Courses router]
+    Router --> Schema[Request validation]
+    Schema --> Service[CourseService]
+    Service --> Transaction[User-scoped transaction]
+    Transaction --> Terms[Parent term validation]
+    Transaction --> Courses[Course persistence]
+    Terms --> PG[(PostgreSQL with RLS)]
+    Courses --> PG
+    Service --> Pagination[Domain cursor utilities]
+    Service --> Data[Application course data]
+    Data --> Response[HTTP response schema]
+```
+
+### Persistence and ownership
+
+Migration `0003` creates the `courses` table using the
+restricted migration role.
+
+Each course belongs to a user and references a term through
+a composite foreign key:
+
+```sql
+FOREIGN KEY (term_id, user_id)
+REFERENCES public.terms (id, user_id)
+ON DELETE RESTRICT
+```
+
+The composite foreign key prevents courses from referencing
+terms belonging to another user.
+
+The unique `(id, user_id)` constraint supports future
+ownership-aware relationships from dependent academic
+resources.
+
+The table uses enabled and forced row-level security.
+Application queries explicitly filter by authenticated
+ownership in addition to relying on database policies.
+
+The runtime role receives SELECT, INSERT, and UPDATE
+privileges but cannot physically delete or truncate courses.
+Direct Supabase Data API roles do not receive table
+privileges.
+
+Course creation requires an existing, owned, active term.
+
+### Course validation and uniqueness
+
+Course codes, titles, and instructor names are normalized
+and validated before persistence.
+
+Colors use six-digit hexadecimal RGB values and are
+normalized to uppercase. Credit hours use exact decimal
+representation with at most one decimal place.
+
+The missing-work policy is one of `inherit`, `zero`, or
+`exclude`. The `inherit` value refers to the user's default
+missing-work preference.
+
+A partial unique index on
+`(user_id, term_id, lower(code))`, restricted to rows where
+`deleted_at IS NULL`, enforces case-insensitive course-code
+uniqueness.
+
+Archived courses retain their code reservation. Logical
+deletion releases the reservation.
+
+Application-level uniqueness checks provide explicit
+conflict handling, while the database index remains the
+authoritative integrity constraint.
+
+### Pagination and archive filtering
+
+Course collections use keyset pagination ordered by
+`created_at DESC, id DESC`.
+
+Indexes on `(user_id, created_at, id)` and
+`(user_id, term_id, created_at, id)` support global and
+term-scoped listings.
+
+The cursor encodes its format version, creation timestamp,
+course UUID, archive filter, and optional term filter.
+
+Cursors cannot be reused with different term or archive
+filters.
+
+Global listings exclude courses belonging to archived
+terms. Explicit term-scoped listings may access an owned
+archived term.
+
+Active and archived courses are selected separately.
+Logically deleted courses and courses belonging to logically
+deleted terms are excluded from ordinary application reads.
+
+Pagination does not provide a multi-request database
+snapshot. Concurrent changes may affect subsequent pages.
+
+### Versioning and concurrent updates
+
+Courses begin at version 1. Actual modifications increment
+the version and update the modification timestamp.
+
+Empty or unchanged updates preserve the existing version
+and modification timestamp.
+
+Course mutations acquire a row-level lock before evaluating
+the expected version and calculating changes.
+
+Course creation locks the destination term before validating
+its state and inserting the course.
+
+Course movement locks the course and then locks the source
+and destination terms in deterministic UUID order. The
+destination term is validated before persistence.
+
+Term logical deletion locks the parent term before checking
+for non-deleted courses.
+
+This coordinated locking protocol prevents concurrent course
+creation or movement from violating the term deletion
+restriction.
+
+The runtime uses READ COMMITTED transaction isolation.
+
+Stale version preconditions return HTTP 412, while omitted
+preconditions permit serialized read-merge-write updates.
+
+Individual course retrieval supports conditional ETag
+requests. Ownership and resource visibility are evaluated
+before returning HTTP 304.
+
+### Archive and deletion lifecycle
+
+```mermaid
+flowchart LR
+    Active[Active course] -->|Archive| Archived[Archived course]
+    Archived -->|Restore| Active
+    Active -->|Logical deletion| Deleted[Deleted course]
+    Archived -->|Logical deletion| Deleted
+```
+
+Normal DELETE archives a course. Repeated archive operations
+are no-ops when the version precondition is satisfied.
+
+Logical deletion sets `deleted_at` and increments the
+course version without physically removing the row.
+
+Logically deleted courses are no longer accessible through
+ordinary application operations.
+
+Archiving a term does not automatically archive or modify
+its courses.
+
+Courses may be moved out of an archived source term into
+an owned, active destination term.
+
+### Migration metadata comparison
+
+Alembic schema comparison is limited to the application-owned
+`public` schema.
+
+Externally managed metadata, including the Supabase
+`auth.users` table, is excluded from autogeneration.
+
+Ordinary migrations use an explicit PostgreSQL search path
+of `pg_catalog` so schema-qualified application objects
+are compared consistently.
+
+The administrative baseline remains restricted to revision
+`0001`.
+
+Physical data purging, incremental synchronization,
+recurring course meetings, and other dependent academic
+resources are deferred.
 
 ## Quality assurance
 
@@ -286,6 +477,14 @@ The continuous integration pipeline verifies:
 - Conditional HTTP requests, optimistic concurrency, and no-op updates.
 - Authenticated term creation, archive, restoration, and logical deletion.
 - Concurrent term updates and cross-user isolation using real Supabase access tokens.
+- Course schema constraints, composite foreign keys, and forced row-level security.
+- Case-insensitive course-code uniqueness and archive reservation behavior.
+- Authenticated course creation, movement, updates, archival, restoration, and logical deletion.
+- Course cursor validation and filter isolation.
+- Concurrent course creation and term deletion.
+- Concurrent course movement and deterministic parent locking.
+- Live authenticated course lifecycle and cross-user isolation using real Supabase access tokens.
+- Migration upgrade, downgrade, and metadata consistency.
 
 ## Architecture decisions
 

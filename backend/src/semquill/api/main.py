@@ -2,6 +2,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from semquill.api.courses import router as courses_router
 from semquill.api.deps import create_lifespan
 from semquill.api.errors import register_error_handlers
 from semquill.api.health import router as health_router
@@ -78,6 +79,11 @@ def create_app(
 
     app.include_router(
         terms_router,
+        prefix="/api/v1",
+    )
+
+    app.include_router(
+        courses_router,
         prefix="/api/v1",
     )
 

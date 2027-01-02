@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import (
@@ -10,6 +11,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    Numeric,
     PrimaryKeyConstraint,
     Table,
     Text,
@@ -180,6 +182,162 @@ class Term(Base):
     timezone: Mapped[str] = mapped_column(
         Text,
         nullable=False,
+    )
+
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("1"),
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+        server_onupdate=FetchedValue(),
+    )
+
+
+class Course(Base):
+    __tablename__ = "courses"
+
+    __table_args__ = (
+        PrimaryKeyConstraint(
+            "id",
+            name="pk_courses",
+        ),
+        ForeignKeyConstraint(
+            ["term_id", "user_id"],
+            ["public.terms.id", "public.terms.user_id"],
+            name="fk_courses_terms",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "id",
+            "user_id",
+            name="uq_courses_id_user_id",
+        ),
+        CheckConstraint(
+            "char_length(btrim(code)) BETWEEN 1 AND 30",
+            name="ck_courses_code_length",
+        ),
+        CheckConstraint(
+            "code = btrim(code)",
+            name="ck_courses_code_trimmed",
+        ),
+        CheckConstraint(
+            "char_length(btrim(title)) BETWEEN 1 AND 200",
+            name="ck_courses_title_length",
+        ),
+        CheckConstraint(
+            """
+            instructor IS NULL
+            OR char_length(btrim(instructor)) BETWEEN 1 AND 100
+            """,
+            name="ck_courses_instructor_length",
+        ),
+        CheckConstraint(
+            "color ~ '^#[0-9A-Fa-f]{6}$'",
+            name="ck_courses_color_format",
+        ),
+        CheckConstraint(
+            "credit_hours IS NULL OR credit_hours BETWEEN 0 AND 99.9",
+            name="ck_courses_credit_hours",
+        ),
+        CheckConstraint(
+            "missing_policy IN ('inherit', 'zero', 'exclude')",
+            name="ck_courses_missing_policy",
+        ),
+        CheckConstraint(
+            "version >= 1",
+            name="ck_courses_version",
+        ),
+        Index(
+            "uq_courses_user_term_code",
+            "user_id",
+            "term_id",
+            text("lower(code)"),
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        Index(
+            "ix_courses_user_created_id",
+            "user_id",
+            "created_at",
+            "id",
+        ),
+        Index(
+            "ix_courses_user_term_created_id",
+            "user_id",
+            "term_id",
+            "created_at",
+            "id",
+        ),
+        {"schema": "public"},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        postgresql.UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("pg_catalog.gen_random_uuid()"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        postgresql.UUID(as_uuid=True),
+        nullable=False,
+    )
+
+    term_id: Mapped[UUID] = mapped_column(
+        postgresql.UUID(as_uuid=True),
+        nullable=False,
+    )
+
+    code: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    title: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    instructor: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    color: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        server_default=text("'#64748B'"),
+    )
+
+    credit_hours: Mapped[Decimal | None] = mapped_column(
+        Numeric(precision=3, scale=1),
+        nullable=True,
+    )
+
+    missing_policy: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        server_default=text("'inherit'"),
     )
 
     archived_at: Mapped[datetime | None] = mapped_column(

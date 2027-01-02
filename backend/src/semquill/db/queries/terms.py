@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from semquill.db.models import Term
+from semquill.db.models import Course, Term
 from semquill.domain.term_pagination import TermCursor
 
 
@@ -66,6 +66,25 @@ async def get_term(
     )
 
     return await session.scalar(statement)
+
+
+async def term_has_courses(
+    session: AsyncSession,
+    user_id: UUID,
+    term_id: UUID,
+) -> bool:
+    """Check whether an owned term contains non-deleted courses."""
+    statement = (
+        select(Course.id)
+        .where(
+            Course.user_id == user_id,
+            Course.term_id == term_id,
+            Course.deleted_at.is_(None),
+        )
+        .limit(1)
+    )
+
+    return (await session.scalar(statement)) is not None
 
 
 async def list_terms(

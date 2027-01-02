@@ -9,6 +9,7 @@ from semquill.application.term_types import (
     InvalidTermQuery,
     TermCreate,
     TermData,
+    TermHasCourses,
     TermNotFound,
     TermPage,
     TermUpdate,
@@ -21,6 +22,7 @@ from semquill.db.queries.terms import (
     create_term,
     get_term,
     list_terms,
+    term_has_courses,
     update_term,
 )
 from semquill.db.session import Database
@@ -349,9 +351,15 @@ class TermService:
             changes: TermChanges = {}
 
             if hard:
-                # Courses do not exist in the schema yet.
-                # Add the course-existence restriction when
-                # implementing course management.
+                if await term_has_courses(
+                    session,
+                    user_id,
+                    term_id,
+                ):
+                    raise TermHasCourses(
+                        "The term cannot be deleted while it contains courses.",
+                    )
+
                 changes["deleted_at"] = datetime.now(UTC)
 
             elif term.archived_at is None:

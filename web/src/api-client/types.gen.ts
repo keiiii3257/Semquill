@@ -5,6 +5,162 @@ export type ClientOptions = {
 };
 
 /**
+ * CourseCreateRequest
+ */
+export type CourseCreateRequest = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Color
+     */
+    color?: string;
+    /**
+     * Credit Hours
+     */
+    credit_hours?: number | string | null;
+    /**
+     * Instructor
+     */
+    instructor?: string | null;
+    /**
+     * Missing Policy
+     */
+    missing_policy?: 'inherit' | 'zero' | 'exclude';
+    /**
+     * Term Id
+     */
+    term_id: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * CourseListResponse
+ */
+export type CourseListResponse = {
+    /**
+     * Data
+     */
+    data: Array<CourseResponse>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+};
+
+/**
+ * CoursePatch
+ */
+export type CoursePatch = {
+    /**
+     * Archived
+     *
+     * True archives the course; false restores it.
+     */
+    archived?: boolean;
+    /**
+     * Code
+     *
+     * Omit to preserve the existing course code.
+     */
+    code?: string;
+    /**
+     * Color
+     *
+     * Omit to preserve the existing course color.
+     */
+    color?: string;
+    /**
+     * Credit Hours
+     *
+     * Omit to preserve; null clears credit hours.
+     */
+    credit_hours?: number | string | null;
+    /**
+     * Instructor
+     *
+     * Omit to preserve; null clears the instructor.
+     */
+    instructor?: string | null;
+    /**
+     * Missing Policy
+     *
+     * Omit to preserve the existing missing-work policy.
+     */
+    missing_policy?: 'inherit' | 'zero' | 'exclude';
+    /**
+     * Term Id
+     *
+     * Omit to preserve the current term.
+     */
+    term_id?: string;
+    /**
+     * Title
+     *
+     * Omit to preserve the existing course title.
+     */
+    title?: string;
+};
+
+/**
+ * CourseResponse
+ */
+export type CourseResponse = {
+    /**
+     * Archived At
+     */
+    archived_at: string | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Color
+     */
+    color: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Credit Hours
+     */
+    credit_hours: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Instructor
+     */
+    instructor: string | null;
+    /**
+     * Missing Policy
+     */
+    missing_policy: 'inherit' | 'zero' | 'exclude';
+    /**
+     * Term Id
+     */
+    term_id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -283,6 +439,306 @@ export type ValidationIssue = {
     pointer: string;
 };
 
+export type ListCoursesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Term Id
+         */
+        term_id?: string | null;
+        /**
+         * Archived
+         */
+        archived?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+    };
+    url: '/api/v1/courses';
+};
+
+export type ListCoursesErrors = {
+    /**
+     * Invalid pagination cursor
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Parent term not found
+     */
+    404: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type ListCoursesError = ListCoursesErrors[keyof ListCoursesErrors];
+
+export type ListCoursesResponses = {
+    /**
+     * Successful Response
+     */
+    200: CourseListResponse;
+};
+
+export type ListCoursesResponse = ListCoursesResponses[keyof ListCoursesResponses];
+
+export type CreateCourseData = {
+    body: CourseCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/courses';
+};
+
+export type CreateCourseErrors = {
+    /**
+     * Malformed request body
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Parent term not found
+     */
+    404: ProblemDetail;
+    /**
+     * Course code conflict or archived parent term
+     */
+    409: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type CreateCourseError = CreateCourseErrors[keyof CreateCourseErrors];
+
+export type CreateCourseResponses = {
+    /**
+     * Successful Response
+     */
+    201: CourseResponse;
+};
+
+export type CreateCourseResponse = CreateCourseResponses[keyof CreateCourseResponses];
+
+export type DeleteCourseData = {
+    body?: never;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * Optional strong version ETag, for example "1".
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Course Id
+         */
+        course_id: string;
+    };
+    query?: {
+        /**
+         * Hard
+         */
+        hard?: boolean;
+    };
+    url: '/api/v1/courses/{course_id}';
+};
+
+export type DeleteCourseErrors = {
+    /**
+     * Malformed conditional request
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Course not found
+     */
+    404: ProblemDetail;
+    /**
+     * Course version precondition failed
+     */
+    412: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type DeleteCourseError = DeleteCourseErrors[keyof DeleteCourseErrors];
+
+export type DeleteCourseResponses = {
+    /**
+     * Course archived or logically deleted
+     */
+    204: void;
+};
+
+export type DeleteCourseResponse = DeleteCourseResponses[keyof DeleteCourseResponses];
+
+export type GetCourseData = {
+    body?: never;
+    headers?: {
+        /**
+         * If-None-Match
+         */
+        'If-None-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Course Id
+         */
+        course_id: string;
+    };
+    query?: never;
+    url: '/api/v1/courses/{course_id}';
+};
+
+export type GetCourseErrors = {
+    /**
+     * Malformed conditional request
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Course not found
+     */
+    404: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type GetCourseError = GetCourseErrors[keyof GetCourseErrors];
+
+export type GetCourseResponses = {
+    /**
+     * Successful Response
+     */
+    200: CourseResponse;
+};
+
+export type GetCourseResponse = GetCourseResponses[keyof GetCourseResponses];
+
+export type PatchCourseData = {
+    body: CoursePatch;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * Optional strong version ETag, for example "1".
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Course Id
+         */
+        course_id: string;
+    };
+    query?: never;
+    url: '/api/v1/courses/{course_id}';
+};
+
+export type PatchCourseErrors = {
+    /**
+     * Malformed conditional request
+     */
+    400: ProblemDetail;
+    /**
+     * Authentication required or access token invalid
+     */
+    401: ProblemDetail;
+    /**
+     * Course or parent term not found
+     */
+    404: ProblemDetail;
+    /**
+     * Course code conflict or archived destination term
+     */
+    409: ProblemDetail;
+    /**
+     * Course version precondition failed
+     */
+    412: ProblemDetail;
+    /**
+     * Request validation error
+     */
+    422: ProblemDetail;
+    /**
+     * Unexpected server error
+     */
+    500: ProblemDetail;
+    /**
+     * Authentication service temporarily unavailable
+     */
+    503: ProblemDetail;
+};
+
+export type PatchCourseError = PatchCourseErrors[keyof PatchCourseErrors];
+
+export type PatchCourseResponses = {
+    /**
+     * Successful Response
+     */
+    200: CourseResponse;
+};
+
+export type PatchCourseResponse = PatchCourseResponses[keyof PatchCourseResponses];
+
 export type GetMeData = {
     body?: never;
     path?: never;
@@ -490,6 +946,10 @@ export type DeleteTermErrors = {
      * Term not found
      */
     404: ProblemDetail;
+    /**
+     * Term contains non-deleted courses
+     */
+    409: ProblemDetail;
     /**
      * Term version precondition failed
      */

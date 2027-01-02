@@ -90,7 +90,7 @@ Change vs draft v1: `packages/core` (which contained the LLM call) is replaced b
 - **Identity:** `auth.users` (Supabase) is authoritative. `profiles.id uuid primary key references auth.users(id) on delete cascade`. No emails/passwords/hashes in app tables (email is read from the JWT when needed).
 - **Ownership:** every user-owned table has `user_id uuid not null`. Parent tables declare `unique (id, user_id)`; children use **composite FKs** `(parent_id, user_id) references parent(id, user_id)`, making cross-user links impossible at the DB level (e.g. an item can't point at another user's course).
 - profiles.id is the ownership key for the profiles table. Other user-owned tables use user_id.
-- **Sync/delete:** synced tables (terms, courses, course_meetings, grading_categories, items, todos, study_sessions) carry `deleted_at timestamptz null` (soft delete) and `version int not null default 1` (optimistic concurrency, ETag). A purge job hard-deletes after 90 days; `tombstones` is unnecessary then.
+- **Sync/delete:** synced tables (terms, courses, course_meetings, grading_categories, items, todos, study_sessions) carry `deleted_at timestamptz null` (soft delete) and `version int not null default 1` (optimistic concurrency, ETag). The planned purge job physically deletes eligible records after 90 days; `tombstones` is unnecessary then. Physical purging and incremental synchronization are not implemented in the current Release 0.1 backend.
 - Money-free; all times `timestamptz` (UTC); local dates/times are explicit `date`/`time` columns with an IANA timezone on the term.
 
 ### 3.2 Tables
@@ -101,12 +101,33 @@ Change vs draft v1: `packages/core` (which contained the LLM call) is replaced b
 
 - CHECK `end_date > start_date`; CHECK `version >= 1`.
 - Names must contain 1–100 characters after trimming, and timezone identifiers must contain 1–255 characters. Full name and IANA timezone validation occurs in the application layer.
-- UNIQUE `(id, user_id)` supports future composite course foreign keys.
+- UNIQUE `(id, user_id)` supports the composite course foreign key introduced in migration `0003`.
 - INDEX `(user_id, created_at, id)` supports owner-filtered keyset pagination.
 - Duplicate term names and overlapping term date ranges are permitted.
 - The runtime role has SELECT, INSERT, and UPDATE privileges, but cannot physically delete terms.
 
-**courses**(id, user_id, term_id, code, title, instructor, color, credit_hours numeric(3,1) null, **missing_policy** text not null default 'inherit' check in ('inherit','zero','exclude'), archived_at, deleted_at, version). FK (term_id,user_id)→terms **ON DELETE RESTRICT** (UI offers archive; hard delete of a term requires deleting/moving courses). UNIQUE (id,user_id); UNIQUE (user_id, term_id, lower(code)) where deleted_at is null.
+**courses**(id, user_id, term_id, code, title, instructor, color, credit_hours numeric(3,1) null, missing_policy text not null default 'inherit', archived_at, deleted_at, version, created_at, updated_at).
+
+- FK `(term_id, user_id)` → `terms(id, user_id)` ON DELETE RESTRICT.
+- UNIQUE `(id, user_id)` supports future composite foreign keys from dependent academic resources.
+- Partial unique index `(user_id, term_id, lower(code))` WHERE `deleted_at IS NULL`.
+- Course-code uniqueness is case-insensitive and scoped to the owner and term.
+- Archived courses retain their code reservation; logically deleted courses release it.
+- Code is required, trimmed, and limited to 1–30 characters.
+- Title is required and limited to 1–200 characters after trimming.
+- Instructor is nullable and limited to 1–100 characters after trimming when supplied.
+- Color defaults to `#64748B` and uses six-digit hexadecimal RGB format.
+- Credit hours are nullable and range from 0 to 99.9 with at most one decimal place.
+- CHECK `missing_policy IN ('inherit', 'zero', 'exclude')`; default `inherit`.
+- CHECK `version >= 1`; default 1.
+- INDEX `(user_id, created_at, id)` supports global course pagination.
+- INDEX `(user_id, term_id, created_at, id)` supports term-scoped pagination.
+- The table uses enabled and forced row-level security.
+- The runtime role has SELECT, INSERT, and UPDATE privileges but cannot physically delete courses.
+- Course creation and movement require an existing, owned, active destination term.
+- Logical deletion of a term is prohibited while non-deleted courses reference it.
+- Archiving a term does not automatically archive its courses.
+- Implemented in Release 0.1 through migration `0003`.
 
 **course_meetings** (replaces `meeting_times` JSONB; decision: normalize, see 3.4)(id, user_id, course_id, kind [lecture|discussion|lab|office_hours|exam_session|other], weekday smallint 1–7 (ISO), start_time time, end_time time, location, effective_start date, effective_end date, exdates date[] (holidays), blocks_study bool default true (false for office hours), deleted_at). CHECK end_time > start_time, effective_end ≥ effective_start. FK (course_id,user_id)→courses CASCADE. Index (user_id, course_id).
 
@@ -298,8 +319,8 @@ Definitions per course (percent of 100):
 |---|---|
 | Health | `GET /health/live` (process up), `GET /health/ready` (DB reachable; no auth) |
 | Me | `GET/PATCH /me` (display name, timezone, missing-work preference; Release 0.1), AI consent management and `GET /me/usage` (Release 0.2), `DELETE /me` (account deletion, requires `confirm: true` + recent auth), `GET /me/export` (JSON data export, post-1.0) |
-| Terms | `GET/POST /terms`, `GET/PATCH/DELETE /terms/{id}` (DELETE archives by default; `?hard=true` marks an empty term as deleted for subsequent physical purging) |
-| Courses | `GET/POST /courses` (`?term_id=&archived=`), `GET/PATCH/DELETE /courses/{id}` |
+| Terms | `GET/POST /terms`, `GET/PATCH/DELETE /terms/{id}` (DELETE archives by default; `?hard=true` logically deletes a term only when no non-deleted courses remain) |
+| Courses | `GET/POST /courses` (`?term_id=&archived=&limit=&cursor=`), `GET/PATCH/DELETE /courses/{id}` (PATCH supports movement between owned terms; DELETE archives by default; `?hard=true` performs logical deletion) |
 | Meetings | `GET/POST /courses/{id}/meetings`, `PATCH/DELETE /meetings/{id}` |
 | Syllabi | `POST /courses/{id}/syllabi` (multipart, → 202), `GET /courses/{id}/syllabi`, `GET /syllabi/{id}` (status + extraction for review), `PUT /syllabi/{id}/draft` (autosave review edits), `POST /syllabi/{id}/confirm`, `POST /syllabi/{id}/retry` (failed/dead only; quota rules in §7.5), `GET /syllabi/{id}/download` (→ `{url, expires_at}` 60s signed URL), `DELETE /syllabi/{id}` (file + extraction; items stay) |
 | Grading categories | `GET/POST /courses/{id}/grading-categories`, `PATCH/DELETE /grading-categories/{id}` |
@@ -350,11 +371,59 @@ Definitions per course (percent of 100):
 - PATCH supports `name`, `start_date`, `end_date`, `timezone`, and `archived`. Omitted fields remain unchanged; explicit null values and unsupported or read-only fields are rejected with HTTP 422.
 - PATCH validates the merged date range, including changes to only one date.
 - Normal DELETE archives a term and returns HTTP 204. Repeating archive deletion is a no-op. `PATCH` with `archived: false` restores an archived term.
-- `DELETE ?hard=true` logically deletes an empty term by setting `deleted_at` and returns HTTP 204. Physical purging remains deferred.
-- Before introducing courses, the hard-delete operation must enforce the course-existence restriction. Course creation and term deletion must coordinate parent locking to avoid concurrent creation/deletion races.
+- `DELETE ?hard=true` logically deletes a term with no non-deleted courses by setting `deleted_at` and returns HTTP 204. Physical purging remains deferred.
+- Logical deletion of a term containing non-deleted courses returns HTTP 409 with problem code `term_has_courses`. Archived courses also prevent logical deletion.
+- Term logical deletion and course creation or movement coordinate parent row-level locking within READ COMMITTED transactions to prevent concurrent lifecycle violations.
 - Terms begin at version 1. Actual mutations increment the version; empty and unchanged mutations preserve the version and `updated_at`.
 - PATCH and DELETE accept an optional `If-Match` containing one strong quoted positive integer within the database integer range, for example `"1"`. Unsupported or malformed preconditions return HTTP 400; stale preconditions return HTTP 412.
 - Mutation operations serialize read-merge-write operations through row-level locking.
+
+**Courses contract (Release 0.1):**
+
+- All course operations require a valid Supabase Bearer access token.
+- Ownership is derived exclusively from the verified authenticated identity.
+- The client cannot supply or modify `user_id`, `id`, `version`, `created_at`, `updated_at`, `archived_at`, or `deleted_at` directly.
+- POST requires `term_id`, `code`, and `title`.
+- Optional creation fields are `instructor`, `color`, `credit_hours`, and `missing_policy`.
+- The default color is `#64748B`, and the default missing-work policy is `inherit`.
+- Instructor and credit hours default to null.
+- Codes, titles, and instructor names are trimmed and cannot contain control characters.
+- Code length is 1–30 characters; title length is 1–200 characters; instructor length is 1–100 characters when supplied.
+- Colors must use six-digit hexadecimal RGB format and are normalized to uppercase.
+- Credit hours must range from 0 to 99.9 with at most one decimal place. Values requiring rounding are rejected. Valid numeric or decimal-string inputs are accepted, and non-null credit hours are serialized as decimal strings in responses.
+- Course codes are case-insensitively unique within an owned term while `deleted_at` is null.
+- POST requires an owned, non-deleted, active parent term.
+- Successful POST returns HTTP 201 with `Location`, `ETag`, and `Cache-Control: no-store`.
+- Course responses contain `id`, `term_id`, `code`, `title`, `instructor`, `color`, `credit_hours`, `missing_policy`, `archived_at`, `version`, `created_at`, and `updated_at`.
+- `GET /api/v1/courses` returns `{data: [], next_cursor}` using keyset pagination ordered by `(created_at DESC, id DESC)`.
+- Listing accepts optional `term_id`, `archived` (default false), `limit` (default 50, minimum 1, maximum 200), and an optional opaque cursor.
+- Global listings exclude courses belonging to archived terms.
+- Explicitly selecting an owned archived term allows its courses to be listed.
+- `archived=false` selects active courses; `archived=true` selects archived courses.
+- Invalid cursors and cursors associated with different term or archive filters return HTTP 400.
+- `GET /api/v1/courses/{id}` retrieves an owned, non-deleted course. Courses belonging to owned archived terms remain retrievable.
+- Missing, foreign-owned, and logically deleted courses or inaccessible parent terms return HTTP 404.
+- Individual GET responses include `ETag`, `Cache-Control: private, max-age=0, must-revalidate`, and `Vary: Authorization`.
+- A matching valid `If-None-Match` returns HTTP 304 without a response body.
+- Collection GET and successful mutation responses use `Cache-Control: no-store`.
+- PATCH supports `term_id`, `code`, `title`, `instructor`, `color`, `credit_hours`, `missing_policy`, and `archived`.
+- Omitted PATCH fields remain unchanged. Explicit null values clear nullable instructor and credit-hour fields. Other explicit null values and unsupported or read-only fields return HTTP 422.
+- PATCH may move a course between owned terms. A movement requires a valid, active destination term.
+- Courses may be moved out of an archived source term.
+- Creating or moving a course into an archived term returns HTTP 409 with problem code `course_term_archived`.
+- A conflicting course code returns HTTP 409 with problem code `course_code_conflict`.
+- Normal DELETE archives a course and returns HTTP 204.
+- Repeating an archive operation is a no-op when the version precondition is satisfied.
+- PATCH with `archived: false` restores an archived course.
+- Archived courses retain their course-code reservation.
+- `DELETE ?hard=true` logically deletes a course by setting `deleted_at` and returns HTTP 204.
+- Logical deletion releases the reserved course code. Physical deletion is not exposed through the API.
+- Courses begin at version 1. Actual mutations increment the version; empty and unchanged mutations preserve the version and `updated_at`.
+- PATCH and DELETE accept an optional `If-Match` containing one strong quoted positive integer within the database integer range, for example `"1"`.
+- Unsupported or malformed preconditions return HTTP 400; stale preconditions return HTTP 412.
+- Course mutation and parent lifecycle operations use coordinated row-level locking.
+- The `inherit` missing-work policy delegates to the user's default missing-work preference. Grade calculations are implemented in a later release.
+- Interactive course management, recurring meetings, dependent academic resources, and physical purging are not included in the Courses Management backend implementation.
 
 **Key shapes (abridged):**
 - Item: `{id, course_id, category_id, title, kind, due_at, due_all_day, event_start_at, event_end_at, date_confidence, estimated_minutes, actual_minutes, difficulty, status, completed_at, grading_status, points_possible, points_earned, weight_override_pct, effective_weight_pct, source, provenance?:{page, quote, extraction_id}, version, updated_at}`.

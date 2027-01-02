@@ -132,8 +132,30 @@ Revision `0002` creates academic terms, the owner-filtered pagination index, dat
 
 This is an ordinary application migration and executes using `semquill_migrator`. No administrative baseline privileges are required.
 
-For an existing initialized database at revision `0001`, run the ordinary upgrade command to reach revision `0002`.
+Revision `0003` creates academic courses, composite parent ownership constraints, course validation constraints, pagination indexes, case-insensitive partial course-code uniqueness, and forced row-level security.
+
+Revisions `0002` and `0003` are ordinary application migrations executed using `semquill_migrator`.
+
+For an existing initialized database at revision `0001` or `0002`, run the ordinary upgrade command to reach the current Alembic head, revision `0003`.
+
 Do not rerun the administrative baseline.
+
+Verify migration and metadata consistency:
+
+```bash
+uv run --locked --extra dev --env-file ../.env \
+    alembic current
+
+uv run --locked --extra dev --env-file ../.env \
+    alembic check
+```
+
+The expected current revision is `0003 (head)`, with no new
+upgrade operations detected.
+
+Alembic metadata comparison is restricted to application-owned
+tables in the `public` schema. Externally managed Supabase
+tables are excluded from application autogeneration.
 
 ### Local transaction pooler
 
@@ -234,6 +256,18 @@ The database integration suite verifies:
 - Cursor-based term pagination.
 - Version preconditions and concurrent term updates.
 - Authenticated term lifecycle and cross-user API isolation.
+- Course ownership constraints and forced row-level security.
+- Cross-user course reads, writes, and ownership reassignment.
+- Composite course-to-term foreign-key enforcement.
+- Course-code uniqueness and reservation across archive and deletion.
+- Course movement between owned terms.
+- Invalid destination term restrictions.
+- Course cursor pagination and filter validation.
+- Course version preconditions and lifecycle transitions.
+- Course creation and term deletion concurrency.
+- Concurrent movement and deterministic parent locking.
+- Live authenticated course lifecycle and cross-user isolation.
+- Course identity isolation on reused PostgreSQL connections.
 
 Start the initialized local Supabase stack, then run:
 
@@ -269,10 +303,30 @@ them after testing. The service-role key is used only for
 test account provisioning and cleanup.
 
 The publishable key is used to obtain ordinary authenticated
-access tokens for disposable test accounts. Live profile and
-term tests exercise real JWT verification, application
-services, and PostgreSQL persistence without mocking
-those components.
+access tokens for disposable test accounts. Live profile,
+term, and course tests exercise real JWT verification,
+application services, and PostgreSQL persistence without
+mocking those components.
+
+Course query and service tests use transactional rollback
+where committed records are unnecessary.
+
+Tests requiring committed course records use a guarded local
+cleanup fixture. The fixture removes course records belonging
+only to the synthetic Auth accounts created by the test.
+
+This cleanup runs against the local Supabase database using
+the `supabase_admin` administrative role before the disposable
+Auth accounts are removed.
+
+The runtime application role does not receive administrative
+cleanup or physical deletion privileges.
+
+Related profiles and terms are removed through the configured
+foreign-key cascade after course dependencies are cleaned up.
+
+Administrative test cleanup is restricted to disposable local
+test data and is not a production deletion mechanism.
 
 Disposable accounts created by the database security suite
 are removed after testing. Related profiles and terms are

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateTermData, CreateTermErrors, CreateTermResponses, DeleteTermData, DeleteTermErrors, DeleteTermResponses, GetLivenessData, GetLivenessErrors, GetLivenessResponses, GetMeData, GetMeErrors, GetMeResponses, GetReadinessData, GetReadinessErrors, GetReadinessResponses, GetTermData, GetTermErrors, GetTermResponses, ListTermsData, ListTermsErrors, ListTermsResponses, PatchMeData, PatchMeErrors, PatchMeResponses, PatchTermData, PatchTermErrors, PatchTermResponses } from './types.gen';
+import type { CreateCourseData, CreateCourseErrors, CreateCourseResponses, CreateTermData, CreateTermErrors, CreateTermResponses, DeleteCourseData, DeleteCourseErrors, DeleteCourseResponses, DeleteTermData, DeleteTermErrors, DeleteTermResponses, GetCourseData, GetCourseErrors, GetCourseResponses, GetLivenessData, GetLivenessErrors, GetLivenessResponses, GetMeData, GetMeErrors, GetMeResponses, GetReadinessData, GetReadinessErrors, GetReadinessResponses, GetTermData, GetTermErrors, GetTermResponses, ListCoursesData, ListCoursesErrors, ListCoursesResponses, ListTermsData, ListTermsErrors, ListTermsResponses, PatchCourseData, PatchCourseErrors, PatchCourseResponses, PatchMeData, PatchMeErrors, PatchMeResponses, PatchTermData, PatchTermErrors, PatchTermResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,69 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * List Courses
+ *
+ * List active or archived courses owned by the user.
+ */
+export const listCourses = <ThrowOnError extends boolean = false>(options?: Options<ListCoursesData, ThrowOnError>): RequestResult<ListCoursesResponses, ListCoursesErrors, ThrowOnError> => (options?.client ?? client).get<ListCoursesResponses, ListCoursesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/courses',
+    ...options
+});
+
+/**
+ * Create Course
+ *
+ * Create an owned course within an active academic term.
+ */
+export const createCourse = <ThrowOnError extends boolean = false>(options: Options<CreateCourseData, ThrowOnError>): RequestResult<CreateCourseResponses, CreateCourseErrors, ThrowOnError> => (options.client ?? client).post<CreateCourseResponses, CreateCourseErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/courses',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Course
+ *
+ * Archive or logically delete an owned course.
+ */
+export const deleteCourse = <ThrowOnError extends boolean = false>(options: Options<DeleteCourseData, ThrowOnError>): RequestResult<DeleteCourseResponses, DeleteCourseErrors, ThrowOnError> => (options.client ?? client).delete<DeleteCourseResponses, DeleteCourseErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/courses/{course_id}',
+    ...options
+});
+
+/**
+ * Get Course
+ *
+ * Retrieve an owned course with conditional caching.
+ */
+export const getCourse = <ThrowOnError extends boolean = false>(options: Options<GetCourseData, ThrowOnError>): RequestResult<GetCourseResponses, GetCourseErrors, ThrowOnError> => (options.client ?? client).get<GetCourseResponses, GetCourseErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/courses/{course_id}',
+    ...options
+});
+
+/**
+ * Patch Course
+ *
+ * Partially update an owned course.
+ */
+export const patchCourse = <ThrowOnError extends boolean = false>(options: Options<PatchCourseData, ThrowOnError>): RequestResult<PatchCourseResponses, PatchCourseErrors, ThrowOnError> => (options.client ?? client).patch<PatchCourseResponses, PatchCourseErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/courses/{course_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Get Me

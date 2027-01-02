@@ -35,6 +35,7 @@ from semquill.application.term_types import (
     InvalidTermData,
     InvalidTermQuery,
     TermData,
+    TermHasCourses,
     TermNotFound,
     TermVersionConflict,
 )
@@ -354,12 +355,16 @@ async def patch_term(
         404: problem_response_documentation(
             "Term not found",
         ),
+        409: problem_response_documentation(
+            "Term contains non-deleted courses",
+        ),
         412: problem_response_documentation(
             "Term version precondition failed",
         ),
     },
 )
 async def delete_term(
+    request: Request,
     term_id: UUID,
     user: CurrentUser,
     service: TermServiceDep,
@@ -380,6 +385,15 @@ async def delete_term(
 
     except TermVersionConflict:
         raise HTTPException(status_code=412) from None
+
+    except TermHasCourses:
+        return problem_response(
+            request,
+            status=409,
+            code="term_has_courses",
+            title="Term contains courses",
+            detail=("The term cannot be deleted while it contains courses."),
+        )
 
     return Response(
         status_code=204,

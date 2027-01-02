@@ -1,10 +1,47 @@
+from collections.abc import MutableMapping
+from typing import Literal
+
 from alembic import context
-from sqlalchemy import Connection, create_engine, text
+from sqlalchemy import Connection, Table, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
+from sqlalchemy.schema import SchemaItem
 
 from semquill.config import MigrationSettings
 from semquill.db.models import Profile
+
+
+def include_name(
+    name: str | None,
+    type_: str,
+    _parent_names: MutableMapping[
+        Literal[
+            "schema_name",
+            "table_name",
+            "schema_qualified_table_name",
+        ],
+        str | None,
+    ],
+) -> bool:
+    """Limit schema comparison to Semquill's public schema."""
+    if type_ == "schema":
+        return name == "public"
+
+    return True
+
+
+def include_object(
+    object_: SchemaItem,
+    _name: str | None,
+    type_: str,
+    _reflected: bool,
+    _compare_to: SchemaItem | None,
+) -> bool:
+    """Exclude externally managed tables from autogeneration."""
+    if type_ == "table" and isinstance(object_, Table):
+        return not bool(object_.info.get("external", False))
+
+    return True
 
 
 def execute_migrations(connection: Connection) -> None:
@@ -12,6 +49,9 @@ def execute_migrations(connection: Connection) -> None:
         connection=connection,
         target_metadata=Profile.metadata,
         version_table_schema="public",
+        include_schemas=True,
+        include_name=include_name,
+        include_object=include_object,
         compare_type=True,
     )
 
@@ -52,6 +92,9 @@ def run_migrations_online() -> None:
         database_url,
         poolclass=NullPool,
         hide_parameters=True,
+        connect_args={
+            "options": "-csearch_path=pg_catalog",
+        },
     )
 
     try:

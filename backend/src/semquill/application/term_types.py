@@ -47,6 +47,10 @@ class TermVersionConflict(Exception):
     """The supplied version does not match the stored version."""
 
 
+class TermHasCourses(Exception):
+    """The term cannot be deleted while it contains courses."""
+
+
 class InvalidTermData(ValueError):
     """A term violates an application validation rule."""
 

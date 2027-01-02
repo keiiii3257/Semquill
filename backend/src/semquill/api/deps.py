@@ -6,6 +6,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from semquill.application.course_service import CourseService
 from semquill.application.profile_service import ProfileService
 from semquill.application.term_service import TermService
 from semquill.config import Settings
@@ -187,4 +188,20 @@ async def get_term_service(
 TermServiceDep = Annotated[
     TermService,
     Depends(get_term_service),
+]
+
+
+async def get_course_service(
+    database: Annotated[
+        Database,
+        Depends(get_database),
+    ],
+) -> CourseService:
+    """Provide the course application service."""
+    return CourseService(database)
+
+
+CourseServiceDep = Annotated[
+    CourseService,
+    Depends(get_course_service),
 ]
